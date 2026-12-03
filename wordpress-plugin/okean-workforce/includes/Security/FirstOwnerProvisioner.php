@@ -56,8 +56,9 @@ final class FirstOwnerProvisioner {
 			throw new InvalidArgumentException( 'Invalid owner display name.' );
 		}
 
-		$tables    = Schema::tables();
-		$now_ts    = time();
+		$tables = Schema::tables();
+		self::assert_transactional_tables( $tables );
+		$now_ts  = time();
 		$now       = gmdate( 'Y-m-d H:i:s', $now_ts );
 		$expires   = gmdate( 'Y-m-d H:i:s', $now_ts + ( 48 * HOUR_IN_SECONDS ) );
 		$token     = Token::issue();
@@ -173,5 +174,26 @@ final class FirstOwnerProvisioner {
 			'invitation_token' => $token['plain'],
 			'expires_at'       => $expires,
 		);
+	}
+
+	/**
+	 * Transactions are only safe when all participating tables are InnoDB.
+	 *
+	 * @param array<string,string> $tables Workforce table names.
+	 */
+	private static function assert_transactional_tables( array $tables ): void {
+		global $wpdb;
+
+		foreach ( array( 'organizations', 'users', 'invitations', 'audit_events' ) as $key ) {
+			$table  = $tables[ $key ];
+			$status = $wpdb->get_row(
+				$wpdb->prepare( 'SHOW TABLE STATUS LIKE %s', $wpdb->esc_like( $table ) ),
+				ARRAY_A
+			);
+
+			if ( ! is_array( $status ) || ! isset( $status['Engine'] ) || 'innodb' !== strtolower( (string) $status['Engine'] ) ) {
+				throw new RuntimeException( 'Workspace provisioning requires transactional database tables.' );
+			}
+		}
 	}
 }
