@@ -49,6 +49,7 @@ $expected_tables = array(
 	'departments'     => 'wp_test_owf_departments',
 	'audit_events'    => 'wp_test_owf_audit_events',
 	'sessions'        => 'wp_test_owf_sessions',
+	'session_tokens'  => 'wp_test_owf_session_tokens',
 	'invitations'     => 'wp_test_owf_invitations',
 	'password_resets' => 'wp_test_owf_password_resets',
 	'auth_attempts'   => 'wp_test_owf_auth_attempts',
@@ -59,8 +60,8 @@ if ( $expected_tables !== $tables ) {
 	exit( 1 );
 }
 
-if ( '2' !== Schema::VERSION ) {
-	fwrite( STDERR, "FAIL: Workforce schema version must advance to 2.\n" );
+if ( '3' !== Schema::VERSION ) {
+	fwrite( STDERR, "FAIL: Workforce schema version must advance to 3.\n" );
 	exit( 1 );
 }
 
