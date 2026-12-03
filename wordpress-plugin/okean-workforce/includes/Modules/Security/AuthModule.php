@@ -23,7 +23,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 final class AuthModule implements ModuleInterface {
-	private const NAMESPACE = 'okean-workforce/v1';
+	private const API_NAMESPACE = 'okean-workforce/v1';
 	private const GENERIC_LOGIN_ERROR = 'The supplied credentials are invalid or the account is unavailable.';
 	private const DUMMY_PASSWORD_HASH = '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2uheWG/igi.';
 
@@ -33,7 +33,7 @@ final class AuthModule implements ModuleInterface {
 
 	public function register_routes(): void {
 		register_rest_route(
-			self::NAMESPACE,
+			self::API_NAMESPACE,
 			'/auth/login',
 			array(
 				'methods'             => 'POST',
