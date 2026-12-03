@@ -81,15 +81,16 @@ Implemented:
 - cryptographically secure opaque token generation and SHA-256 token hashing;
 - scope-separated HMAC-SHA-256 rate-limit bucket identifiers derived from the WordPress auth salt;
 - atomic MySQL rate-limit counter/window/block service with fail-closed storage errors;
+- internal transactional first-OWNER provisioning primitive that creates an organization, invited Workforce OWNER, hashed invitation and audit event together; it is not exposed to users or operators yet;
 - password hashing/verification with Argon2id where available and explicit input-length bounds to prevent silent bcrypt truncation;
 - version-gated schema upgrades on admin/REST initialization, protected by a short-lived atomic option lock; ordinary public front-end page views do not run dbDelta;
 - non-destructive lifecycle behavior;
 - database-free module registry, schema-version/table-prefix, plugin bootstrap/health route and token/password/rate-limit primitive tests;
-- WordPress + MySQL integration assertions for all nine Workforce tables, v1-to-v3 additive upgrade, REST route, no WordPress employee account seeding, deactivation preservation and rate-limit threshold/block-expiry behavior.
+- WordPress + MySQL integration assertions for all nine Workforce tables, v1-to-v3 additive upgrade, REST route, no WordPress employee account seeding, deactivation preservation, rate-limit threshold/block-expiry behavior and first-OWNER provisioning/audit behavior.
 
 Not implemented:
 - credential validation and account/session lifecycle services;
-- first organization/OWNER provisioning and invitation delivery/acceptance;
+- administrator-protected entry point, invitation delivery and invitation acceptance for first organization/OWNER provisioning;
 - login, refresh rotation/reuse detection, logout and password reset endpoints;
 - session authentication middleware and centralized permissions;
 - tenant-scoped repositories and two-organization isolation tests;
