@@ -1,78 +1,173 @@
-# Развёртывание Okean Workforce на Beget
+# Okean Workforce на обычном виртуальном хостинге Beget
 
-Целевой адрес: `https://hr.okean.market`.
+Целевой адрес кабинета и API: `https://hr.okean.market`.
 
-## Текущее состояние
+## Выбранная архитектура
 
-- Backend в репозитории: Node.js 22 / Express 5 / Prisma 6.
-- Текущий production-профиль использует Docker Compose и PostgreSQL 17.
-- Этот профиль нельзя просто загрузить в каталог обычного виртуального хостинга: там не предполагается запуск произвольного Docker Compose и собственного PostgreSQL.
-- Beget документирует запуск Node.js на виртуальном хостинге через Docker-окружение аккаунта и Apache `mod_passenger`. Это отдельный профиль развёртывания, а не текущий Docker Compose профиль.
-- До выяснения типа услуги и доступных БД на текущем аккаунте никаких DNS-переключений и production-запусков не выполнять.
+- Node.js 24 + Express 5 — приложение API и кабинет руководителя.
+- Apache Passenger — запуск Node.js приложения на виртуальном хостинге.
+- MySQL 8.0 — база данных, созданная в панели Beget.
+- Prisma ORM 7 + MySQL/MariaDB adapter — доступ к базе.
+- HTTPS — обязательный внешний транспорт.
+- Docker Compose — только локальная разработка и тестирование; на виртуальном хостинге Docker Compose не разворачивается как постоянный сервис.
 
-## Два допустимых профиля
+Официальные инструкции Beget:
+- Node.js и Passenger: https://beget.com/ru/kb/how-to/web-apps/node-js
+- Docker-окружение аккаунта и ACL: https://beget.com/ru/kb/how-to/web-apps/obshhie-svedeniya-po-ustanovke-prilozhenij-virtualnoe-okruzhenie-docker
+- Тарифы и технологии виртуального хостинга: https://beget.ru/ru/hosting/virtual
 
-### A. Текущий Beget — виртуальный хостинг
+## 1. Проверить ОС и установить Node.js
 
-Потребуется отдельная адаптация backend:
-1. Установить совместимую версию Node.js в пользовательском окружении.
-2. Запускать приложение через Passenger по инструкции Beget.
-3. Проверить доступность Node.js версии 22, ограничения по длительности процессов, памяти и перезапуску.
-4. Перевести Prisma с PostgreSQL на MySQL/MariaDB только после проверки доступной версии MySQL и подготовки отдельной миграции.
-5. Создать отдельную БД и пользователя с минимальными правами.
-6. Настроить Passenger startup file, каталог приложения, `tmp/restart.txt` и HTTPS.
-7. Проверить, что приложение может выполнять Prisma migrations при релизе; не выполнять миграции автоматически при каждом старте Passenger.
+Подключиться по SSH к аккаунту Beget, затем войти во внутреннее Docker-окружение, где устанавливаются инструменты:
 
-Пример директив Passenger из документации Beget (пути необходимо получить на самом аккаунте, не копировать значения из примера):
+```bash
+ssh USER@USER.beget.tech
+ssh localhost -p 222
+cat /etc/os-release
+uname -m
+```
+
+Для текущей конфигурации требуется 64-bit Node.js 24.15.0. В документации Beget эта версия указана для виртуальных серверов с Ubuntu 22.04; на Ubuntu 18.04 нельзя считать официальные бинарные сборки Node 24 совместимыми.
+
+На Ubuntu 22.04:
+
+```bash
+mkdir -p ~/.local
+cd ~/.local
+wget https://nodejs.org/download/release/v24.15.0/node-v24.15.0-linux-x64.tar.xz
+tar -xf node-v24.15.0-linux-x64.tar.xz --strip 1
+rm node-v24.15.0-linux-x64.tar.xz
+~/.local/bin/node --version
+~/.local/bin/npm --version
+```
+
+Ожидаемая версия Node — `v24.15.0`. Убедиться, что `which node` указывает на установленный runtime.
+
+Beget изолирует сайты через ACL. Открой доступ к каталогу `.local` для процесса веб-сервера через Файловый менеджер Beget согласно инструкции провайдера. Не делай каталог Node.js публичным через HTTP.
+
+**Если `/etc/os-release` показывает Ubuntu 18.04 — остановиться.** Не пытаться запускать приложение на случайном старом Node runtime. Сначала запросить у Beget перенос аккаунта на хост с Ubuntu 22.04 либо согласовать поддерживаемый ими способ запуска Node 24.
+
+## 2. Создать отдельный сайт под поддомен
+
+В панели Beget:
+1. Создать отдельный сайт `hr.okean.market`.
+2. Привязать поддомен к отдельному каталогу сайта.
+3. Не менять корневой каталог, DNS или конфигурацию существующего `okean.market`.
+4. Включить HTTPS/выпустить сертификат для `hr.okean.market`.
+
+Кабинет руководителя и API будут обслуживаться одним Node.js приложением: `/admin/` и `/api/*`.
+
+## 3. Создать MySQL базу
+
+В разделе MySQL панели Beget:
+1. Создать отдельную базу данных Okean Workforce.
+2. Создать отдельного пользователя с правами только на эту базу.
+3. Выбрать MySQL 8.0, если эта версия доступна для аккаунта.
+4. Сохранить выданные Beget имя хоста, имя базы, имя пользователя и пароль.
+
+Не угадывать адрес сервера БД и не предполагать, что он равен `localhost`. Использовать точный hostname из панели Beget.
+
+Prisma ORM 7 поддерживает MySQL 5.7/8.0; MySQL 8.0 предпочтительнее для нового развёртывания. Prisma использует MySQL/MariaDB connector и адаптер `@prisma/adapter-mariadb`.
+
+## 4. Разместить сервер вне публичного каталога
+
+Пример структуры (пути условные):
+
+```text
+/home/USER/
+  .local/                  # Node runtime
+  okean-workforce/
+    server/                # приложение, зависимости, .env, Prisma
+      src/
+      public/
+      prisma/
+      tmp/
+  HR-SITE-ROOT/
+    .htaccess              # Passenger configuration for hr.okean.market
+```
+
+Загружать нужно содержимое каталога `server/` из репозитория. Не помещать `.env`, исходники и `node_modules` в публичный каталог сайта.
+
+## 5. Настроить переменные окружения
+
+Создать `server/.env` на хостинге. Не коммитить его в GitHub и не отправлять пароли в чат.
+
+Минимальная конфигурация:
+
+```dotenv
+DATABASE_URL=mysql://DB_USER:URL_ENCODED_PASSWORD@DB_HOST:3306/DB_NAME
+JWT_SECRET=LONG_RANDOM_SECRET_AT_LEAST_32_CHARACTERS
+BOOTSTRAP_ADMIN_EMAIL=admin@okean.market
+BOOTSTRAP_ADMIN_PASSWORD=LONG_RANDOM_PASSWORD_AT_LEAST_14_CHARACTERS
+ORGANIZATION_NAME=Okean
+CORS_ORIGIN=https://hr.okean.market
+DB_CONNECTION_LIMIT=3
+PORT=3000
+TRUST_PROXY=0
+```
+
+Спецсимволы в имени пользователя и пароле БД должны быть URL-кодированы. Для `DATABASE_URL` использовать реальные значения из панели Beget. Примерные значения из `.env.example` не являются рабочими реквизитами.
+
+## 6. Установить зависимости и применить миграцию
+
+Войти в каталог приложения внутри Beget Docker-окружения:
+
+```bash
+cd ~/okean-workforce/server
+npm install --include=dev --no-audit --no-fund
+npm run db:generate
+npm run db:migrate
+```
+
+Миграция создаёт структуру MySQL. Выполнять её один раз на релизе после резервной копии. Не запускать миграции автоматически при каждом старте Passenger.
+
+Проверить, что `npm run db:generate` и `npm run db:migrate` завершились без ошибок. Если хостинг не разрешает соединение с MySQL из Docker-окружения, остановиться и запросить у Beget точный способ подключения из CLI и web-процесса.
+
+## 7. Настроить Passenger
+
+Скопировать пример `server/deploy/beget/.htaccess.example` в корневой каталог отдельного сайта `hr.okean.market`. Заменить USER и пути на реальные абсолютные значения:
 
 ```apache
-PassengerNodejs /absolute/path/to/node
-PassengerAppRoot /absolute/path/to/okean-workforce/server
+PassengerNodejs /home/USER/.local/bin/node
+PassengerAppRoot /home/USER/okean-workforce/server
 PassengerAppType node
 PassengerStartupFile src/server.js
 ```
 
-Каталог `tmp` и файл `tmp/restart.txt` должны находиться в PassengerAppRoot. Конкретный способ связи `public_html` с каталогом статических файлов согласовать с текущей структурой сайта и не удалять существующий корень Okean.market.
+Проверить, что:
+- `PassengerNodejs` указывает на Node 24.15.0;
+- `PassengerAppRoot` — реальный абсолютный путь к каталогу server;
+- `PassengerStartupFile` существует;
+- файл `server/.env` читается процессом приложения;
+- в `server/tmp/` создан файл `restart.txt`.
 
-### B. Текущий Beget — VPS/VDS
+Для перезапуска после выкладки:
 
-Сохраняется текущая архитектура:
-1. Docker Engine и Docker Compose.
-2. Node.js API и PostgreSQL в отдельных контейнерах.
-3. HTTPS reverse proxy на домене `hr.okean.market`.
-4. Публично доступны только HTTPS порты reverse proxy; порт API и PostgreSQL наружу не открывать.
-5. Автоперезапуск контейнеров, мониторинг, зашифрованные резервные копии PostgreSQL и регулярная проверка восстановления.
+```bash
+mkdir -p ~/okean-workforce/server/tmp
+touch ~/okean-workforce/server/tmp/restart.txt
+```
 
-Это предпочтительный вариант для текущего кода, потому что не требует смены СУБД и Prisma provider.
+## 8. Проверки перед приглашением сотрудников
 
-## DNS и HTTPS
+1. Открывается `https://hr.okean.market/api/health`.
+2. Открывается `https://hr.okean.market/admin/`.
+3. Кабинет может подключиться к MySQL.
+4. Вход владельца работает.
+5. Владелец видит только данные организации Okean.
+6. Сотрудник не видит данные других сотрудников.
+7. Менеджер может согласовать тестовую смену.
+8. Проверено резервное копирование и восстановление базы.
+9. После первого создания владельца удалить bootstrap email/password из .env и перезапустить приложение.
+10. Проверить HTTPS и что HTTP перенаправляется на HTTPS.
 
-После подтверждения профиля:
-- создать отдельный сайт/поддомен `hr.okean.market` в панели Beget;
-- для VPS направить A-запись на публичный IPv4 VPS (или настроить поддерживаемую Beget схему);
-- для виртуального хостинга привязать поддомен к нужному сайту в панели;
-- выпустить и проверить TLS-сертификат;
-- задать `CORS_ORIGIN=https://hr.okean.market`;
-- проверить редирект HTTP → HTTPS и заголовки прокси.
+Пока эти проверки не пройдены, реальные данные сотрудников не загружать.
 
-Не менять DNS, пока staging не проверен и не готов план отката.
+## Эксплуатационные ограничения
 
-## Секреты и эксплуатация
-
-- `.env` хранить только на сервере, не в Git.
-- Сгенерировать уникальный JWT secret и пароль БД.
-- Bootstrap owner создавать на первом запуске; после создания удалить bootstrap-переменные.
-- Не использовать тестовые пароли и адреса из `.env.example`.
-- Не публиковать дампы, персональные данные и keystore в GitHub.
-- Перед импортом сотрудников выполнить резервное копирование и тест восстановления.
-- Установить часовой пояс организации и проверить границы месяца/дня в отчётах.
-- Настроить процедуру обновления: backup → deploy → migrations → health check → smoke tests → rollback при ошибке.
-
-## Что требуется проверить в панели Beget до выбора профиля
-
-1. Услуга: виртуальный хостинг или VPS/VDS.
-2. Если виртуальный хостинг: доступная версия Node.js, Passenger, версия MySQL и лимиты аккаунта.
-3. Если VPS: ОС, CPU/RAM, доступ по SSH с root, наличие Docker/Compose.
-4. Создан ли уже поддомен `hr.okean.market`, где управляется DNS и кто выпускает TLS.
-
-До получения этих сведений сервер не считается развёрнутым. Не отправляйте пароли, приватные ключи или содержимое `.env` в чат или GitHub.
+- На виртуальном хостинге есть лимиты CPU, памяти, времени выполнения и MySQL-нагрузки. Держать пул БД небольшим (`DB_CONNECTION_LIMIT=3`) и контролировать фактические лимиты своего тарифа.
+- Не использовать WebSocket; текущий API построен на обычных HTTPS запросах.
+- Не хранить секреты в публичном каталоге или Git.
+- Не открывать MySQL наружу без необходимости.
+- Делать резервную копию перед каждой миграцией и регулярно проверять восстановление.
+- До запуска реальных смен завершить invitation/password reset, отзыв сессий, офлайн-синхронизацию Android и integration/security tests.
