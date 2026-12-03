@@ -5,10 +5,10 @@
  * This policy deliberately implements only the currently approved baseline.
  * More granular business permissions must be specified before they are added.
  *
- * @package Okean\\Workforce
+ * @package Okean\Workforce
  */
 
-namespace Okean\\Workforce\\Security;
+namespace Okean\Workforce\Security;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
