@@ -26,6 +26,7 @@ The directory is a standard installable WordPress plugin. It can later be packag
 - `Core/Plugin.php`: composition root and `owf_register_modules` extension point.
 - `Database/Schema.php`: versioned schema installation using WordPress dbDelta.
 - `Modules/System/HealthModule.php`: minimal public health endpoint.
+- `Modules/Security/RateLimitMaintenanceModule.php`: daily bounded cleanup of expired authentication rate-limit buckets; its scheduled event is cleared on deactivation.
 - `uninstall.php`: deliberately retains data.
 
 Extension modules implement `Okean\\Workforce\\Contracts\\ModuleInterface` and are supplied through the `owf_register_modules` filter. Module registration must not run schema migrations on ordinary front-end requests.
@@ -80,13 +81,14 @@ Implemented:
 - version-3 session-token history ledger for refresh-token replay detection;
 - cryptographically secure opaque token generation and SHA-256 token hashing;
 - scope-separated HMAC-SHA-256 rate-limit bucket identifiers derived from the WordPress auth salt;
-- atomic MySQL rate-limit counter/window/block service with fail-closed storage errors;
+- atomic MySQL rate-limit counter/window/block service with fail-closed storage errors and bounded expired-row cleanup;
+- daily scheduled cleanup module for expired authentication rate-limit buckets, without touching business/session/audit data;
 - internal transactional first-OWNER provisioning primitive that creates an organization, invited Workforce OWNER, hashed invitation and audit event together; it is not exposed to users or operators yet;
 - password hashing/verification with Argon2id where available and explicit input-length bounds to prevent silent bcrypt truncation;
 - version-gated schema upgrades on admin/REST initialization, protected by a short-lived atomic option lock; ordinary public front-end page views do not run dbDelta;
 - non-destructive lifecycle behavior;
 - database-free module registry, schema-version/table-prefix, plugin bootstrap/health route and token/password/rate-limit primitive tests;
-- WordPress + MySQL integration assertions for all nine Workforce tables, v1-to-v3 additive upgrade, REST route, no WordPress employee account seeding, deactivation preservation, rate-limit threshold/block-expiry behavior and first-OWNER provisioning/audit behavior.
+- WordPress + MySQL integration assertions for all nine Workforce tables, v1-to-v3 additive upgrade, REST route, no WordPress employee account seeding, deactivation preservation, rate-limit threshold/block-expiry/cleanup behavior and first-OWNER provisioning/audit behavior.
 
 Not implemented:
 - credential validation and account/session lifecycle services;
