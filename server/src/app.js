@@ -64,7 +64,7 @@ export function createApp({ prisma, jwtSecret = process.env.JWT_SECRET, allowedO
     if (!parsed.success) return res.status(400).json({ error: "VALIDATION_ERROR", details: parsed.error.flatten() });
     const user = await prisma.user.findFirst({ where: { email: parsed.data.email, isActive: true }, include: { employee: true, organization: true } });
     if (!user || !(await bcrypt.compare(parsed.data.password, user.passwordHash))) return res.status(401).json({ error: "INVALID_CREDENTIALS" });
-    await audit({ orgId: user.organizationId, user: user, ip: req.ip }, "auth.login", "User", user.id);
+    await prisma.auditLog.create({ data: { organizationId: user.organizationId, actorId: user.id, action: "auth.login", entityType: "User", entityId: user.id, ipAddress: req.ip } });
     return res.json({ accessToken: sign(user), expiresIn: 28800, user: { id: user.id, email: user.email, role: user.role, organization: user.organization.name, employee: user.employee ? { id: user.employee.id, fullName: user.employee.fullName } : null } });
   });
 
