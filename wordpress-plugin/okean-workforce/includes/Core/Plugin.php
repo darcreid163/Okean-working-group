@@ -39,6 +39,7 @@ final class Plugin {
 		$this->registry = new ModuleRegistry();
 		$this->registry->add( new HealthModule() );
 		$this->registry->add( new RateLimitMaintenanceModule() );
+		$this->registry->add( new AuthModule() );
 
 		/**
 		 * Extensions may return ModuleInterface instances.
