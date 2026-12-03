@@ -450,16 +450,22 @@ final class SessionService {
 		global $wpdb;
 
 		$now = gmdate( 'Y-m-d H:i:s' );
-		$wpdb->query( $wpdb->prepare( "UPDATE {$tables['sessions']} SET revoked_at = %s WHERE family_id = %s AND revoked_at IS NULL", $now, $family_id ) );
-		$wpdb->query( $wpdb->prepare( "UPDATE {$tables['session_tokens']} SET revoked_at = %s WHERE family_id = %s AND revoked_at IS NULL", $now, $family_id ) );
+		$sessions = $wpdb->query( $wpdb->prepare( "UPDATE {$tables['sessions']} SET revoked_at = %s WHERE family_id = %s AND revoked_at IS NULL", $now, $family_id ) );
+		$tokens   = $wpdb->query( $wpdb->prepare( "UPDATE {$tables['session_tokens']} SET revoked_at = %s WHERE family_id = %s AND revoked_at IS NULL", $now, $family_id ) );
+		if ( false === $sessions || false === $tokens ) {
+			throw new RuntimeException( 'Unable to revoke session family.' );
+		}
 	}
 
 	private static function revoke_session( array $tables, string $session_id ): void {
 		global $wpdb;
 
 		$now = gmdate( 'Y-m-d H:i:s' );
-		$wpdb->update( $tables['sessions'], array( 'revoked_at' => $now ), array( 'id' => $session_id, 'revoked_at' => null ), array( '%s' ), array( '%s', '%s' ) );
-		$wpdb->update( $tables['session_tokens'], array( 'revoked_at' => $now ), array( 'session_id' => $session_id, 'revoked_at' => null ), array( '%s' ), array( '%s', '%s' ) );
+		$session_updated = $wpdb->update( $tables['sessions'], array( 'revoked_at' => $now ), array( 'id' => $session_id, 'revoked_at' => null ), array( '%s' ), array( '%s', '%s' ) );
+		$tokens_updated  = $wpdb->update( $tables['session_tokens'], array( 'revoked_at' => $now ), array( 'session_id' => $session_id, 'revoked_at' => null ), array( '%s' ), array( '%s', '%s' ) );
+		if ( false === $session_updated || false === $tokens_updated ) {
+			throw new RuntimeException( 'Unable to revoke session.' );
+		}
 	}
 
 	private static function lock_session( string $table, string $session_id ) {
