@@ -20,14 +20,14 @@
 
 ### Проверенный CI
 
-Последний актуальный запуск для HEAD `d72a140e5df4f8291331b1675852a3a66472e830`:
+Последний актуальный запуск для HEAD `ae6a876e9ae8fea590c2cd39bf77e45c67f7d129`:
 
-- GitHub Actions run #149: [47075563361](https://github.com/darcreid163/Okean-working-group/actions/runs/47075563361).
+- GitHub Actions run #159: [47076621198](https://github.com/darcreid163/Okean-working-group/actions/runs/47076621198).
 - PHP 8.1 — success.
 - PHP 8.3 — success.
 - WordPress + MySQL integration — success.
 
-Таким образом, PHP checks и текущий WordPress/MySQL integration suite подтверждены на этом HEAD. Следующий блокирующий этап — отдельные тесты изоляции двух организаций и централизованные permissions; текущий успешный CI не означает, что эти механизмы уже реализованы.
+В integration suite дополнительно подтверждены два tenant с одинаковым email, независимая организация при входе и невозможность изменить tenant через поддельный `organization_id` в `/auth/me`. Это проверка tenant identity на уровне аутентификации, а не полный CRUD isolation test: бизнес-endpoints и tenant-scoped repositories ещё не реализованы.
 
 ### Пока не реализовано и не открыто наружу
 
@@ -67,7 +67,7 @@ Android-приложение **СМЕНА** — employee client. Кабинет 
 2. Открыть принятие приглашения как REST endpoint с надёжной выдачей первой сессии.
 3. Реализовать password reset/change и account disablement с отзывом сессий.
 4. Внедрить централизованные permission services и tenant-scoped repositories.
-5. Добавить тесты двух организаций: одинаковые email в разных tenant, попытки подмены organization_id, чтение/изменение чужих сущностей и ролевые ограничения OWNER/MANAGER/EMPLOYEE.
+5. Расширить тесты двух организаций: чтение/изменение чужих бизнес-сущностей и ролевые ограничения OWNER/MANAGER/EMPLOYEE. Уже есть тест одинакового email в разных tenant и защиты tenant identity в `/auth/me`.
 
 ### Этап 3 — оргструктура
 
