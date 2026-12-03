@@ -37,7 +37,7 @@ export function createApp({ prisma = new PrismaClient(), jwtSecret = process.env
   app.set("trust proxy", Number(process.env.TRUST_PROXY || 0));
   app.use(helmet({ contentSecurityPolicy: { directives: { defaultSrc: ["'self'"], styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"], fontSrc: ["'self'", "https://fonts.gstatic.com"], scriptSrc: ["'self'"], imgSrc: ["'self'", "data:"] } } }));
   const origins = allowedOrigins.split(",").map(x => x.trim()).filter(Boolean);
-  app.use(cors({ origin(origin, cb) { if (!origin || origins.includes(origin)) return cb(null, true); return cb(new Error("Origin is not allowed")); }, credentials: false }));
+  app.use(cors({ origin(origin, cb) { if (!origin || origins.includes(origin)) return cb(null, true); return cb(null, false); }, credentials: false }));
   app.use(express.json({ limit: "256kb" }));
   app.use("/api/auth", rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: "draft-8", legacyHeaders: false }));
 
