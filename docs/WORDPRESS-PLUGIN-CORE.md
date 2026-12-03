@@ -30,6 +30,9 @@ The directory is a standard installable WordPress plugin. It can later be packag
 - `Modules/Security/AuthModule.php`: organization-scoped REST login, refresh rotation, current-session logout, logout-all and current-profile endpoints; login and refresh are rate-limited.
 - `Security/InvitationAcceptor.php`: transactional one-time invitation acceptance and activation of the invited Workforce identity.
 - `Security/SessionService.php`: opaque-token session issue/validation, refresh rotation, consumed-refresh replay detection with family revocation, logout and logout-all.
+- `Security/AccessPolicy.php`: centralized deny-by-default baseline for organization, user and role access; role values match the lowercase values persisted in Workforce identities.
+- `Database/TenantScopedRepository.php`: mandatory organization-scoped read/write base; tenant identity comes only from the validated principal and caller-supplied tenant fields are rejected.
+- `Database/DepartmentRepository.php`: first concrete tenant-scoped repository for department rows; business endpoints are not exposed yet.
 - `uninstall.php`: deliberately retains data.
 
 Extension modules implement `Okean\\Workforce\\Contracts\\ModuleInterface` and are supplied through the `owf_register_modules` filter. Module registration must not run schema migrations on ordinary front-end requests.
@@ -96,15 +99,15 @@ Implemented:
 - password hashing/verification with Argon2id where available and explicit input-length bounds to prevent silent bcrypt truncation;
 - version-gated schema upgrades on admin/REST initialization, protected by a short-lived atomic option lock; ordinary public front-end page views do not run dbDelta;
 - non-destructive lifecycle behavior;
-- database-free module registry, schema-version/table-prefix, plugin bootstrap/health/auth route registration and token/password/rate-limit primitive tests;
-- WordPress + MySQL integration assertions for all nine Workforce tables, v1-to-v3 additive upgrade, REST route registration, no WordPress employee account seeding, deactivation preservation, rate-limit threshold/block-expiry/cleanup behavior, first-OWNER provisioning, one-time invitation acceptance, session issue/validation/rotation/replay/logout/logout-all behavior and REST login/refresh/logout/logout-all/me flows.
+- database-free module registry, schema-version/table-prefix, plugin bootstrap/health/auth route registration, token/password/rate-limit primitive tests and centralized role/tenant policy tests;
+- WordPress + MySQL integration assertions for all nine Workforce tables, v1-to-v3 additive upgrade, REST route registration, no WordPress employee account seeding, deactivation preservation, rate-limit threshold/block-expiry/cleanup behavior, first-OWNER provisioning, one-time invitation acceptance, session issue/validation/rotation/replay/logout/logout-all behavior, REST authentication flows, and two-tenant department repository read/list/update/delete isolation including rejection of caller-supplied organization_id.
 
 Not implemented:
 - administrator-protected entry point and secure invitation delivery for first organization/OWNER provisioning;
 - public invitation acceptance endpoint with atomic initial-session issuance;
 - password reset/change endpoints and corresponding session revocation workflow;
-- session authentication middleware and centralized permissions;
-- tenant-scoped repositories and two-organization isolation tests;
+- endpoint-level permission middleware and business-service authorization wiring; the centralized baseline policy exists but is not yet attached to business routes;
+- tenant-scoped repository base and department repository are implemented; broader resource repositories and complete role-aware business CRUD isolation tests remain outstanding;
 - employee/departments management endpoints;
 - shifts, approval, rates, accruals or payouts;
 - manager cabinet;
@@ -113,10 +116,10 @@ Not implemented:
 
 ## Next engineering gate
 
-1. Obtain a successful current-head WordPress + MySQL integration CI run. The connected GitHub API has not returned workflow-run/job details for recent commits; do not treat CI as passed.
-2. Confirm the v1-to-v3 schema-upgrade, MySQL rate-limit and new REST authentication integration tests on a successful CI run.
-3. Implement administrator-protected organization/first-OWNER invitation provisioning, secure invitation delivery and invitation acceptance with initial-session issuance.
+1. Extend the tenant repository pattern to additional business resources, keeping organization scope mandatory in every SQL read/write.
+2. Add service-layer role enforcement to business operations and verify OWNER/MANAGER/EMPLOYEE boundaries without inventing unapproved payroll or shift rules.
+3. Implement protected first-OWNER provisioning, invitation delivery and invitation acceptance with initial-session issuance.
 4. Implement password reset/change and account/session revocation workflows.
-5. Implement centralized permission checks and two-tenant isolation fixtures before business endpoints.
+5. Add employee/department REST endpoints only after repository and permission integration tests pass.
 6. Complete Android Keystore token storage and manager-cabinet cookie/CSRF handling before enabling client sign-in.
 7. Pass staging acceptance on a disposable environment.
