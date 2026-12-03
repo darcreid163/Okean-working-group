@@ -98,20 +98,16 @@ final class AuthModule implements ModuleInterface {
 
 		try {
 			$ip_result = RateLimiter::consume( 'login-ip', self::client_ip(), 10, 900, 900 );
-			$identity  = substr( $slug, 0, 80 ) . ':' . substr( $email, 0, 190 );
+			if ( ! $ip_result['allowed'] ) {
+				return self::rate_limited_response( (int) $ip_result['retry_after'] );
+			}
+			$identity = substr( $slug, 0, 80 ) . ':' . substr( $email, 0, 190 );
 			$account_result = RateLimiter::consume( 'login-identity', $identity, 5, 900, 900 );
+			if ( ! $account_result['allowed'] ) {
+				return self::rate_limited_response( (int) $account_result['retry_after'] );
+			}
 		} catch ( \Throwable $error ) {
 			return new WP_Error( 'owf_auth_unavailable', 'Authentication is temporarily unavailable.', array( 'status' => 503 ) );
-		}
-
-		if ( ! $ip_result['allowed'] || ! $account_result['allowed'] ) {
-			$retry = max( (int) $ip_result['retry_after'], (int) $account_result['retry_after'], 1 );
-			$response = new WP_REST_Response(
-				array( 'code' => 'owf_rate_limited', 'message' => 'Too many authentication attempts. Try again later.' ),
-				429
-			);
-			$response->header( 'Retry-After', (string) $retry );
-			return $response;
 		}
 
 		$valid_identity = 1 === preg_match( '/\A[a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?\z/D', $slug )
@@ -194,16 +190,17 @@ final class AuthModule implements ModuleInterface {
 		$token = (string) $request->get_param( 'refresh_token' );
 		try {
 			$ip = RateLimiter::consume( 'refresh-ip', self::client_ip(), 30, 900, 900 );
-			$key = RateLimiter::consume( 'refresh-token', Token::hash( $token ), 10, 900, 900 );
-			if ( ! $ip['allowed'] || ! $key['allowed'] ) {
-				$retry = max( (int) $ip['retry_after'], (int) $key['retry_after'], 1 );
-				$response = new WP_REST_Response(
-					array( 'code' => 'owf_rate_limited', 'message' => 'Too many authentication attempts. Try again later.' ),
-					429
-				);
-				$response->header( 'Retry-After', (string) $retry );
-				return $response;
+			if ( ! $ip['allowed'] ) {
+				return self::rate_limited_response( (int) $ip['retry_after'] );
 			}
+			$key = RateLimiter::consume( 'refresh-token', Token::hash( $token ), 10, 900, 900 );
+			if ( ! $key['allowed'] ) {
+				return self::rate_limited_response( (int) $key['retry_after'] );
+			}
+		} catch ( \Throwable $error ) {
+			return new WP_Error( 'owf_auth_unavailable', 'Authentication is temporarily unavailable.', array( 'status' => 503 ) );
+		}
+		try {
 			return self::no_store( new WP_REST_Response( SessionService::refresh( $token ), 200 ) );
 		} catch ( \Throwable $error ) {
 			return new WP_Error( 'owf_invalid_refresh', 'The refresh token is invalid or expired.', array( 'status' => 401 ) );
@@ -301,6 +298,15 @@ final class AuthModule implements ModuleInterface {
 			throw new RuntimeException( 'Authentication required.' );
 		}
 		return strtolower( $matches[1] );
+	}
+
+	private static function rate_limited_response( int $retry_after ): WP_REST_Response {
+		$response = new WP_REST_Response(
+			array( 'code' => 'owf_rate_limited', 'message' => 'Too many authentication attempts. Try again later.' ),
+			429
+		);
+		$response->header( 'Retry-After', (string) max( 1, $retry_after ) );
+		return $response;
 	}
 
 	private static function no_store( WP_REST_Response $response ): WP_REST_Response {
