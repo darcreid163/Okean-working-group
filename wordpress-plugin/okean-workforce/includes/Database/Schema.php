@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 final class Schema {
-	public const VERSION = '1';
+	public const VERSION = '2';
 
 	private const OPTION_NAME = 'owf_schema_version';
 
@@ -92,6 +92,76 @@ final class Schema {
 			KEY subject_lookup (subject_type,subject_id)
 		) {$charset_collate};";
 
+		// Version 2: authentication state. Only token hashes are persisted.
+		$sql[] = "CREATE TABLE {$tables['sessions']} (
+			id char(36) NOT NULL,
+			organization_id bigint(20) unsigned NOT NULL,
+			user_id bigint(20) unsigned NOT NULL,
+			family_id char(36) NOT NULL,
+			access_token_hash char(64) NOT NULL,
+			refresh_token_hash char(64) NOT NULL,
+			token_version bigint(20) unsigned NOT NULL,
+			access_expires_at datetime NOT NULL,
+			refresh_expires_at datetime NOT NULL,
+			absolute_expires_at datetime NOT NULL,
+			created_at datetime NOT NULL,
+			last_used_at datetime NULL,
+			revoked_at datetime NULL,
+			replaced_by_session_id char(36) NULL,
+			device_label varchar(120) NOT NULL DEFAULT '',
+			PRIMARY KEY  (id),
+			UNIQUE KEY access_token_hash (access_token_hash),
+			UNIQUE KEY refresh_token_hash (refresh_token_hash),
+			KEY organization_user (organization_id,user_id),
+			KEY family_revoked (family_id,revoked_at),
+			KEY refresh_expiry (refresh_expires_at)
+		) {$charset_collate};";
+
+		$sql[] = "CREATE TABLE {$tables['invitations']} (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			organization_id bigint(20) unsigned NOT NULL,
+			email varchar(190) NOT NULL,
+			role varchar(20) NOT NULL,
+			token_hash char(64) NOT NULL,
+			invited_by bigint(20) unsigned NULL,
+			expires_at datetime NOT NULL,
+			consumed_at datetime NULL,
+			revoked_at datetime NULL,
+			created_at datetime NOT NULL,
+			PRIMARY KEY  (id),
+			UNIQUE KEY token_hash (token_hash),
+			KEY organization_email (organization_id,email),
+			KEY invitation_expiry (expires_at,consumed_at,revoked_at)
+		) {$charset_collate};";
+
+		$sql[] = "CREATE TABLE {$tables['password_resets']} (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			organization_id bigint(20) unsigned NOT NULL,
+			user_id bigint(20) unsigned NOT NULL,
+			token_hash char(64) NOT NULL,
+			expires_at datetime NOT NULL,
+			consumed_at datetime NULL,
+			created_at datetime NOT NULL,
+			PRIMARY KEY  (id),
+			UNIQUE KEY token_hash (token_hash),
+			KEY organization_user (organization_id,user_id),
+			KEY reset_expiry (expires_at,consumed_at)
+		) {$charset_collate};";
+
+		$sql[] = "CREATE TABLE {$tables['auth_attempts']} (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			bucket_hash char(64) NOT NULL,
+			window_started_at datetime NOT NULL,
+			attempt_count int(10) unsigned NOT NULL DEFAULT 0,
+			blocked_until datetime NULL,
+			expires_at datetime NOT NULL,
+			updated_at datetime NOT NULL,
+			PRIMARY KEY  (id),
+			UNIQUE KEY bucket_hash (bucket_hash),
+			KEY attempt_expiry (expires_at),
+			KEY blocked_until (blocked_until)
+		) {$charset_collate};";
+
 		foreach ( $sql as $statement ) {
 			$wpdb->last_error = '';
 			dbDelta( $statement );
@@ -118,10 +188,14 @@ final class Schema {
 		global $wpdb;
 
 		return array(
-			'organizations' => $wpdb->prefix . 'owf_organizations',
-			'users'         => $wpdb->prefix . 'owf_users',
-			'departments'   => $wpdb->prefix . 'owf_departments',
-			'audit_events'  => $wpdb->prefix . 'owf_audit_events',
+			'organizations'  => $wpdb->prefix . 'owf_organizations',
+			'users'          => $wpdb->prefix . 'owf_users',
+			'departments'    => $wpdb->prefix . 'owf_departments',
+			'audit_events'   => $wpdb->prefix . 'owf_audit_events',
+			'sessions'       => $wpdb->prefix . 'owf_sessions',
+			'invitations'    => $wpdb->prefix . 'owf_invitations',
+			'password_resets'=> $wpdb->prefix . 'owf_password_resets',
+			'auth_attempts'  => $wpdb->prefix . 'owf_auth_attempts',
 		);
 	}
 
