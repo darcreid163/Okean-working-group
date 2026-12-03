@@ -1,10 +1,10 @@
 generator client {
-  provider = "prisma-client-js"
+  provider   = "prisma-client-js"
+  engineType = "client"
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider = "mysql"
 }
 
 enum Role {
@@ -31,36 +31,36 @@ model Organization {
 }
 
 model User {
-  id           String       @id @default(cuid())
+  id             String       @id @default(cuid())
   organizationId String
-  email        String
-  passwordHash String
-  role         Role         @default(EMPLOYEE)
-  isActive     Boolean      @default(true)
-  createdAt    DateTime     @default(now())
-  updatedAt    DateTime     @updatedAt
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  employee     Employee?
-  auditLogs    AuditLog[]   @relation("Actor")
+  email          String
+  passwordHash   String
+  role           Role         @default(EMPLOYEE)
+  isActive       Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  employee       Employee?
+  auditLogs      AuditLog[]   @relation("Actor")
   @@unique([organizationId, email])
   @@index([organizationId, role])
 }
 
 model Employee {
-  id             String       @id @default(cuid())
-  organizationId String
-  userId         String?      @unique
-  fullName       String
-  phone          String?
-  position       String?
-  hourlyRateCents Int         @default(0)
-  isActive       Boolean      @default(true)
-  hiredAt        DateTime?
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  user           User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
-  shifts         Shift[]
+  id              String       @id @default(cuid())
+  organizationId  String
+  userId          String?      @unique
+  fullName        String
+  phone           String?
+  position        String?
+  hourlyRateCents Int          @default(0)
+  isActive        Boolean      @default(true)
+  hiredAt         DateTime?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user            User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  shifts          Shift[]
   @@index([organizationId, isActive])
 }
 
@@ -74,12 +74,12 @@ model Shift {
   breakMinutes    Int          @default(0)
   hourlyRateCents Int
   amountCents     Int          @default(0)
-  note            String?
+  note            String?      @db.VarChar(1000)
   status          ShiftStatus  @default(DRAFT)
   submittedAt     DateTime?
   reviewedAt      DateTime?
   reviewedById    String?
-  reviewComment   String?
+  reviewComment   String?      @db.VarChar(500)
   createdAt       DateTime     @default(now())
   updatedAt       DateTime     @updatedAt
   organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
@@ -97,7 +97,7 @@ model AuditLog {
   entityType     String
   entityId       String?
   metadata       Json?
-  ipAddress      String?
+  ipAddress      String?      @db.VarChar(45)
   createdAt      DateTime     @default(now())
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   actor          User?        @relation("Actor", fields: [actorId], references: [id], onDelete: SetNull)
