@@ -157,4 +157,4 @@ if ( ! $invalid_refresh_token ) {
 	exit( 1 );
 }
 
-echo "OK: token, keyed rate-limit identifier and password security primitives.\n";
+echo "OK: token, rate-limit, password, invitation and session input security checks.\n";
