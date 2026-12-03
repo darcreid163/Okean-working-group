@@ -18,7 +18,7 @@ if (hasSigning) {
     gradle = gradle.replace(/android\s*\{/, match => match + signing);
   }
   if (!gradle.includes("signingConfig signingConfigs.release")) {
-    gradle = gradle.replace(/release\s*\{/, match => match + "\n            signingConfig signingConfigs.release");
+    gradle = gradle.replace(/buildTypes\s*\{\s*release\s*\{/, match => match + "\n            signingConfig signingConfigs.release");
   }
 }
 
