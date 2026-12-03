@@ -1,6 +1,6 @@
 # Okean Workforce — authentication and security design
 
-Status: security design baseline. Schema version 3 provides authentication storage; token/password primitives are implemented and covered by unit tests. Authentication behavior, account provisioning and API endpoints are not implemented.
+Status: security design baseline. Schema version 3 provides authentication storage; opaque-token, password-hashing and keyed rate-limit identifier primitives are implemented and covered by unit tests. The database-backed rate limiter, authentication behavior, account provisioning and API endpoints are not implemented.
 
 ## 1. Security objectives
 
@@ -122,6 +122,8 @@ Use a consistent error envelope with stable machine-readable codes and safe huma
 ## 8. Rate limiting and abuse controls
 
 Rate-limit login, refresh, invitation acceptance, forgot-password and reset-password endpoints. Combine per-IP and per-account/workspace buckets using keyed hashes rather than storing raw IP/email in rate-limit records. Use atomic database updates or a reliable shared cache implementation; do not assume per-process memory is sufficient on a multi-worker host.
+
+Implemented primitive: `Okean\\Workforce\\Security\\RateLimitKey::derive()` creates a scope-separated HMAC-SHA-256 bucket identifier using the WordPress `auth` salt. It normalizes input, rejects invalid scopes/empty or oversized identifiers, and fails closed if the WordPress salt is unavailable. The raw IP/email is not returned or persisted by this helper. The database-backed atomic counter/window/expiry service and endpoint integration remain outstanding.
 
 Return generic throttling errors with Retry-After where appropriate. Avoid permanent account lockout that allows an attacker to deny service to a victim. Add bounded exponential delays and alert/audit repeated abuse.
 
