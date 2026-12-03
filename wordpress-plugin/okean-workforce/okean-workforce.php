@@ -37,6 +37,7 @@ register_deactivation_hook(
 		 * Deliberately do not delete data, revoke accounts, or drop tables.
 		 * Deactivation must be safe and reversible.
 		 */
+		wp_clear_scheduled_hook( 'owf_cleanup_auth_attempts' );
 		do_action( 'owf_deactivated' );
 	}
 );
