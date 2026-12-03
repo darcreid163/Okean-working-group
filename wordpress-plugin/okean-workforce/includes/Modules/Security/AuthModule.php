@@ -123,6 +123,7 @@ final class AuthModule implements ModuleInterface {
 		$user = null;
 		if ( $valid_identity ) {
 			$tables = Schema::tables();
+			$wpdb->last_error = '';
 			$user = $wpdb->get_row(
 				$wpdb->prepare(
 					"SELECT u.id, u.organization_id, u.email, u.password_hash, u.display_name,
@@ -136,6 +137,9 @@ final class AuthModule implements ModuleInterface {
 				),
 				ARRAY_A
 			);
+			if ( ! empty( $wpdb->last_error ) ) {
+				return new WP_Error( 'owf_auth_unavailable', 'Authentication is temporarily unavailable.', array( 'status' => 503 ) );
+			}
 		}
 
 		$stored_hash = is_array( $user ) ? (string) $user['password_hash'] : self::DUMMY_PASSWORD_HASH;
