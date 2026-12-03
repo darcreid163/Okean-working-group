@@ -265,6 +265,86 @@ if ( ! $replay_rejected ) {
 	WP_CLI::error( 'A consumed invitation token must not be accepted a second time.' );
 }
 
+// Exercise the public REST login/refresh/logout/logout-all/me contract.
+$bad_login = new WP_REST_Request( 'POST', '/okean-workforce/v1/auth/login' );
+$bad_login->set_param( 'organization_slug', $organization_slug );
+$bad_login->set_param( 'email', $owner_row['email'] );
+$bad_login->set_param( 'password', 'Wrong-Password-For-CI-2026!' );
+$bad_login_response = rest_do_request( $bad_login );
+if ( is_wp_error( $bad_login_response ) || 401 !== $bad_login_response->get_status() ) {
+	WP_CLI::error( 'Invalid Workforce credentials must return the generic HTTP 401 response.' );
+}
+
+$login_request = new WP_REST_Request( 'POST', '/okean-workforce/v1/auth/login' );
+$login_request->set_param( 'organization_slug', $organization_slug );
+$login_request->set_param( 'email', $owner_row['email'] );
+$login_request->set_param( 'password', $initial_password );
+$login_request->set_param( 'device_label', 'CI REST client' );
+$login_response = rest_do_request( $login_request );
+if ( is_wp_error( $login_response ) || 200 !== $login_response->get_status() ) {
+	WP_CLI::error( 'Valid organization-scoped REST login did not return HTTP 200.' );
+}
+$login_tokens = $login_response->get_data();
+if ( empty( $login_tokens['access_token'] ) || empty( $login_tokens['refresh_token'] ) || 900 !== (int) $login_tokens['expires_in'] ) {
+	WP_CLI::error( 'REST login returned an invalid session token contract.' );
+}
+
+$me_request = new WP_REST_Request( 'GET', '/okean-workforce/v1/auth/me' );
+$me_request->set_header( 'Authorization', 'Bearer ' . $login_tokens['access_token'] );
+$me_response = rest_do_request( $me_request );
+$me_data = is_wp_error( $me_response ) ? array() : $me_response->get_data();
+if (
+	is_wp_error( $me_response )
+	|| 200 !== $me_response->get_status()
+	|| (int) ( $me_data['user']['id'] ?? 0 ) !== (int) $provisioned['user_id']
+	|| (int) ( $me_data['organization']['id'] ?? 0 ) !== (int) $provisioned['organization_id']
+) {
+	WP_CLI::error( 'Authenticated /auth/me did not return the server-derived tenant identity.' );
+}
+
+$refresh_request = new WP_REST_Request( 'POST', '/okean-workforce/v1/auth/refresh' );
+$refresh_request->set_param( 'refresh_token', $login_tokens['refresh_token'] );
+$refresh_response = rest_do_request( $refresh_request );
+if ( is_wp_error( $refresh_response ) || 200 !== $refresh_response->get_status() ) {
+	WP_CLI::error( 'REST refresh did not rotate a valid refresh token.' );
+}
+$refreshed_tokens = $refresh_response->get_data();
+$old_me_request = new WP_REST_Request( 'GET', '/okean-workforce/v1/auth/me' );
+$old_me_request->set_header( 'Authorization', 'Bearer ' . $login_tokens['access_token'] );
+$old_me_response = rest_do_request( $old_me_request );
+if ( is_wp_error( $old_me_response ) || 401 !== $old_me_response->get_status() ) {
+	WP_CLI::error( 'REST refresh must invalidate the previous access token.' );
+}
+
+$logout_all_request = new WP_REST_Request( 'POST', '/okean-workforce/v1/auth/logout-all' );
+$logout_all_request->set_header( 'Authorization', 'Bearer ' . $refreshed_tokens['access_token'] );
+$logout_all_response = rest_do_request( $logout_all_request );
+if ( is_wp_error( $logout_all_response ) || 200 !== $logout_all_response->get_status() ) {
+	WP_CLI::error( 'Authenticated REST logout-all did not revoke the identity sessions.' );
+}
+$revoked_me_request = new WP_REST_Request( 'GET', '/okean-workforce/v1/auth/me' );
+$revoked_me_request->set_header( 'Authorization', 'Bearer ' . $refreshed_tokens['access_token'] );
+$revoked_me_response = rest_do_request( $revoked_me_request );
+if ( is_wp_error( $revoked_me_response ) || 401 !== $revoked_me_response->get_status() ) {
+	WP_CLI::error( 'REST logout-all must invalidate the bearer token immediately.' );
+}
+
+$second_login_request = new WP_REST_Request( 'POST', '/okean-workforce/v1/auth/login' );
+$second_login_request->set_param( 'organization_slug', $organization_slug );
+$second_login_request->set_param( 'email', $owner_row['email'] );
+$second_login_request->set_param( 'password', $initial_password );
+$second_login_response = rest_do_request( $second_login_request );
+if ( is_wp_error( $second_login_response ) || 200 !== $second_login_response->get_status() ) {
+	WP_CLI::error( 'A new login after logout-all should create a fresh session.' );
+}
+$second_login_tokens = $second_login_response->get_data();
+$logout_request = new WP_REST_Request( 'POST', '/okean-workforce/v1/auth/logout' );
+$logout_request->set_header( 'Authorization', 'Bearer ' . $second_login_tokens['access_token'] );
+$logout_response = rest_do_request( $logout_request );
+if ( is_wp_error( $logout_response ) || 200 !== $logout_response->get_status() ) {
+	WP_CLI::error( 'Authenticated REST logout did not revoke the current session.' );
+}
+
 // Exercise session issue, access validation, refresh rotation and replay-family revocation.
 $session_one = \Okean\Workforce\Security\SessionService::issue(
 	$provisioned['organization_id'],
