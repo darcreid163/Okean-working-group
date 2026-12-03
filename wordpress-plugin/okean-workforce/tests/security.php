@@ -16,6 +16,7 @@ require_once dirname( __DIR__ ) . '/includes/Security/PasswordHasher.php';
 require_once dirname( __DIR__ ) . '/includes/Security/RateLimitKey.php';
 require_once dirname( __DIR__ ) . '/includes/Database/Schema.php';
 require_once dirname( __DIR__ ) . '/includes/Security/RateLimiter.php';
+require_once dirname( __DIR__ ) . '/includes/Security/InvitationAcceptor.php';
 
 $issued = Token::issue();
 if ( 64 !== strlen( $issued['plain'] ) || 64 !== strlen( $issued['hash'] ) ) {
@@ -108,6 +109,28 @@ try {
 }
 if ( ! $rejected ) {
 	fwrite( STDERR, "FAIL: short passwords must be rejected.\n" );
+	exit( 1 );
+}
+
+$invalid_invitation = false;
+try {
+	\Okean\Workforce\Security\InvitationAcceptor::accept( 'not-a-token', 'Valid-Enough-Test-Password-2026!' );
+} catch ( RuntimeException $exception ) {
+	$invalid_invitation = true;
+}
+if ( ! $invalid_invitation ) {
+	fwrite( STDERR, "FAIL: malformed invitation tokens must be rejected before database access.\n" );
+	exit( 1 );
+}
+
+$invalid_invitation_password = false;
+try {
+	\Okean\Workforce\Security\InvitationAcceptor::accept( str_repeat( 'a', 64 ), 'short' );
+} catch ( InvalidArgumentException $exception ) {
+	$invalid_invitation_password = true;
+}
+if ( ! $invalid_invitation_password ) {
+	fwrite( STDERR, "FAIL: invitation acceptance must enforce the password policy before database access.\n" );
 	exit( 1 );
 }
 
