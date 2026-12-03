@@ -2,14 +2,14 @@
 /**
  * Accepts one-time Workforce invitations and activates the invited identity.
  *
- * @package Okean\\Workforce
+ * @package Okean\Workforce
  */
 
-namespace Okean\\Workforce\\Security;
+namespace Okean\Workforce\Security;
 
 use InvalidArgumentException;
 use RuntimeException;
-use Okean\\Workforce\\Database\\Schema;
+use Okean\Workforce\Database\Schema;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -28,7 +28,7 @@ final class InvitationAcceptor {
 	public static function accept( string $plain_token, string $password ): array {
 		global $wpdb;
 
-		if ( 64 !== strlen( $plain_token ) || 1 !== preg_match( '/\\A[a-f0-9]{64}\\z/D', $plain_token ) ) {
+		if ( 64 !== strlen( $plain_token ) || 1 !== preg_match( '/\A[a-f0-9]{64}\z/D', $plain_token ) ) {
 			throw new RuntimeException( 'Invitation is invalid or no longer available.' );
 		}
 
@@ -180,7 +180,7 @@ final class InvitationAcceptor {
 			if ( false === $wpdb->query( 'COMMIT' ) ) {
 				throw new RuntimeException( 'Invitation acceptance could not be committed.' );
 			}
-		} catch ( \\Throwable $error ) {
+		} catch ( \Throwable $error ) {
 			$wpdb->query( 'ROLLBACK' );
 			if ( $error instanceof InvalidArgumentException ) {
 				throw $error;
