@@ -8,13 +8,12 @@ Node.js 24 + Express 5 + Prisma ORM 7 + MySQL 8.0. The manager cabinet is served
 cp .env.example .env
 # Replace every placeholder with strong local-only values
 docker compose up -d db
-npm install --include=dev
-npm run db:generate
-npm run db:migrate
-npm start
+docker compose build api
+docker compose run --rm api npm run db:migrate
+docker compose up -d api
 ```
 
-Open `http://localhost:3000/admin/`.
+Open `http://localhost:3000/admin/`. The API container runs with the same MySQL 8 schema and a bounded three-connection pool.
 
 ## Beget virtual hosting
 
