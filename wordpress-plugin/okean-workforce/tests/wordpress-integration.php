@@ -82,4 +82,42 @@ if ( get_option( 'owf_schema_upgrade_lock', false ) ) {
 	WP_CLI::error( 'Schema upgrade lock was not released.' );
 }
 
-WP_CLI::success( 'Workforce schema, v1-to-v3 upgrade, REST health route and no-user-seeding integration checks passed.' );
+// Verify atomic database-backed authentication rate limiting.
+$rate_limit_identifier = 'ci-' . wp_generate_uuid4();
+$rate_limit_table      = $wpdb->prefix . 'owf_auth_attempts';
+$first_attempt         = \Okean\Workforce\Security\RateLimiter::consume( 'ci-login', $rate_limit_identifier, 2, 60, 30 );
+$second_attempt        = \Okean\Workforce\Security\RateLimiter::consume( 'ci-login', $rate_limit_identifier, 2, 60, 30 );
+$blocked_attempt       = \Okean\Workforce\Security\RateLimiter::consume( 'ci-login', $rate_limit_identifier, 2, 60, 30 );
+
+if ( ! $first_attempt['allowed'] || 1 !== $first_attempt['attempts'] ) {
+	WP_CLI::error( 'First rate-limit attempt should be allowed and counted once.' );
+}
+if ( ! $second_attempt['allowed'] || 2 !== $second_attempt['attempts'] ) {
+	WP_CLI::error( 'Second rate-limit attempt should be allowed and counted twice.' );
+}
+if ( $blocked_attempt['allowed'] || 3 !== $blocked_attempt['attempts'] || $blocked_attempt['retry_after'] < 1 ) {
+	WP_CLI::error( 'Third rate-limit attempt should be blocked with a retry delay.' );
+}
+
+$bucket_hash = \Okean\Workforce\Security\RateLimitKey::derive( 'ci-login', $rate_limit_identifier );
+$stored_hash = $wpdb->get_var(
+	$wpdb->prepare( "SELECT bucket_hash FROM {$rate_limit_table} WHERE bucket_hash = %s", $bucket_hash )
+);
+if ( ! is_string( $stored_hash ) || ! hash_equals( $bucket_hash, $stored_hash ) ) {
+	WP_CLI::error( 'Rate-limit storage did not persist the keyed bucket identifier.' );
+}
+
+$past = gmdate( 'Y-m-d H:i:s', time() - 5 );
+$wpdb->update(
+	$rate_limit_table,
+	array( 'blocked_until' => $past ),
+	array( 'bucket_hash' => $bucket_hash ),
+	array( '%s' ),
+	array( '%s' )
+);
+$after_block_expiry = \Okean\Workforce\Security\RateLimiter::consume( 'ci-login', $rate_limit_identifier, 2, 60, 30 );
+if ( ! $after_block_expiry['allowed'] || 1 !== $after_block_expiry['attempts'] ) {
+	WP_CLI::error( 'Expired rate-limit blocks must start a fresh attempt window.' );
+}
+
+WP_CLI::success( 'Workforce schema, v1-to-v3 upgrade, REST health route, no-user-seeding and database rate-limit integration checks passed.' );
