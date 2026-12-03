@@ -51,15 +51,6 @@ final class RateLimiter {
 				(bucket_hash, window_started_at, attempt_count, blocked_until, expires_at, updated_at)
 			VALUES (%s, %s, 1, IF(%d <= 1, %s, NULL), %s, %s)
 			ON DUPLICATE KEY UPDATE
-				window_started_at = IF(
-					blocked_until IS NOT NULL AND blocked_until > %s,
-					window_started_at,
-					IF(
-						(blocked_until IS NOT NULL AND blocked_until <= %s) OR window_started_at <= %s,
-						%s,
-						window_started_at
-					)
-				),
 				attempt_count = IF(
 					blocked_until IS NOT NULL AND blocked_until > %s,
 					attempt_count,
@@ -67,6 +58,15 @@ final class RateLimiter {
 						(blocked_until IS NOT NULL AND blocked_until <= %s) OR window_started_at <= %s,
 						1,
 						attempt_count + 1
+					)
+				),
+				window_started_at = IF(
+					blocked_until IS NOT NULL AND blocked_until > %s,
+					window_started_at,
+					IF(
+						(blocked_until IS NOT NULL AND blocked_until <= %s) OR window_started_at <= %s,
+						%s,
+						window_started_at
 					)
 				),
 				blocked_until = IF(
