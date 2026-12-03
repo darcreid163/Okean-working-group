@@ -11,6 +11,7 @@ $expected_suffixes = array(
 	'owf_departments',
 	'owf_audit_events',
 	'owf_sessions',
+	'owf_session_tokens',
 	'owf_invitations',
 	'owf_password_resets',
 	'owf_auth_attempts',
@@ -24,7 +25,7 @@ foreach ( $expected_suffixes as $suffix ) {
 	}
 }
 
-if ( '2' !== (string) get_option( 'owf_schema_version', '0' ) ) {
+if ( '3' !== (string) get_option( 'owf_schema_version', '0' ) ) {
 	WP_CLI::error( 'Unexpected Workforce schema version.' );
 }
 
