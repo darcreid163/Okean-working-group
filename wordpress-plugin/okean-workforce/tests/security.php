@@ -5,6 +5,7 @@
 
 use Okean\Workforce\Security\PasswordHasher;
 use Okean\Workforce\Security\RateLimitKey;
+use Okean\Workforce\Security\RateLimiter;
 use Okean\Workforce\Security\Token;
 
 define( 'ABSPATH', __DIR__ . '/' );
