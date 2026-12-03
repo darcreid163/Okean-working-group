@@ -272,11 +272,17 @@ $session_one = \Okean\Workforce\Security\SessionService::issue(
 	'CI Android'
 );
 $stored_session_one = $wpdb->get_row(
-	$wpdb->prepare( "SELECT access_token_hash, refresh_token_hash, token_version FROM {$wpdb->prefix}owf_sessions WHERE id = %s", $session_one['session_id'] ),
+	$wpdb->prepare( "SELECT access_token_hash, refresh_token_hash, token_version, absolute_expires_at FROM {$wpdb->prefix}owf_sessions WHERE id = %s", $session_one['session_id'] ),
 	ARRAY_A
 );
 $initial_token_count = (int) $wpdb->get_var(
 	$wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->prefix}owf_session_tokens WHERE session_id = %s", $session_one['session_id'] )
+);
+$initial_refresh_ledger_expiry = $wpdb->get_var(
+	$wpdb->prepare(
+		"SELECT expires_at FROM {$wpdb->prefix}owf_session_tokens WHERE token_hash = %s AND token_type = 'refresh'",
+		\Okean\Workforce\Security\Token::hash( $session_one['refresh_token'] )
+	)
 );
 if (
 	! is_array( $stored_session_one )
@@ -285,6 +291,7 @@ if (
 	|| $session_one['access_token'] === $stored_session_one['access_token_hash']
 	|| $session_one['refresh_token'] === $stored_session_one['refresh_token_hash']
 	|| 2 !== $initial_token_count
+	|| $stored_session_one['absolute_expires_at'] !== $initial_refresh_ledger_expiry
 ) {
 	WP_CLI::error( 'Session creation must persist only token hashes and register both token types.' );
 }
