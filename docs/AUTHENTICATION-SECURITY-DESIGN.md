@@ -1,6 +1,6 @@
 # Okean Workforce — authentication and security design
 
-Status: security design baseline. Schema version 2 now provides storage tables only; authentication behavior and API endpoints are not implemented.
+Status: security design baseline. Schema version 3 provides authentication storage; token/password primitives are implemented and covered by unit tests. Authentication behavior, account provisioning and API endpoints are not implemented.
 
 ## 1. Security objectives
 
@@ -30,6 +30,8 @@ Normalize email consistently (trim and lowercase) before storage and lookup. Val
 
 ## 3. Password handling
 
+Implemented primitive: `Okean\\Workforce\\Security\\PasswordHasher` uses Argon2id when supported by PHP and otherwise `PASSWORD_DEFAULT`. It rejects passwords shorter than 12 bytes and enforces a byte limit (1024 for Argon2id, 72 for the bcrypt fallback) so input is never silently truncated. `verify()` and `needs_rehash()` wrap PHP's password APIs. This primitive is not yet wired to login or account lifecycle endpoints.
+
 - Use PHP password_hash() with PASSWORD_DEFAULT.
 - Verify with password_verify(); rehash with password_needs_rehash() after successful authentication when needed.
 - Never implement custom password hashing or reversible password encryption.
@@ -39,6 +41,8 @@ Normalize email consistently (trim and lowercase) before storage and lookup. Val
 - Password reset responses must not disclose whether the account exists.
 
 ## 4. Sessions and token lifecycle
+
+Implemented primitive: `Okean\\Workforce\\Security\\Token` issues 256-bit random opaque values and returns a SHA-256 hash for persistence. `matches()` validates the stored hash format and uses constant-time comparison. The raw token must only be returned once and must never be logged. Session storage includes a token ledger so consumed refresh-token hashes can be recognized during replay detection. No session issuance or refresh service is implemented yet.
 
 Use opaque random credentials generated with a cryptographically secure random source (at least 32 random bytes per token). Store only SHA-256 hashes of tokens in the database; compare hashes using constant-time comparison where applicable.
 
