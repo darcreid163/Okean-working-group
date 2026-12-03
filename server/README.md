@@ -10,6 +10,7 @@ cp .env.example .env
 docker compose up -d db
 docker compose build api
 docker compose run --rm api npm run db:migrate
+npm run db:check
 docker compose up -d api
 ```
 
