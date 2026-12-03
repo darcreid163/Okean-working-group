@@ -94,11 +94,10 @@ final class RateLimiter {
 			$now,
 			$window_from,
 			$now,
+			$expires_at,
 			$now,
 			$limit,
 			$blocked_to,
-			$now,
-			$expires_at,
 			$now
 		);
 
