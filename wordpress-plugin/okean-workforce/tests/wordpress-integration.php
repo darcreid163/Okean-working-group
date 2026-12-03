@@ -290,6 +290,7 @@ if ( 1 !== $workspace_count ) {
 // Remove only this disposable CI fixture; production uninstall remains non-destructive.
 $wpdb->delete( $wpdb->prefix . 'owf_invitations', array( 'id' => $provisioned['invitation_id'] ), array( '%d' ) );
 $wpdb->delete( $wpdb->prefix . 'owf_audit_events', array( 'organization_id' => $provisioned['organization_id'], 'subject_id' => $provisioned['user_id'], 'event_key' => 'organization.owner_invited' ), array( '%d', '%d', '%s' ) );
+$wpdb->delete( $wpdb->prefix . 'owf_audit_events', array( 'organization_id' => $provisioned['organization_id'], 'subject_id' => $provisioned['user_id'], 'event_key' => 'organization.invitation_accepted' ), array( '%d', '%d', '%s' ) );
 $wpdb->delete( $wpdb->prefix . 'owf_users', array( 'id' => $provisioned['user_id'] ), array( '%d' ) );
 $wpdb->delete( $wpdb->prefix . 'owf_organizations', array( 'id' => $provisioned['organization_id'] ), array( '%d' ) );
 
