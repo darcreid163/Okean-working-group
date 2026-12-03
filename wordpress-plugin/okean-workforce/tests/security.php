@@ -14,6 +14,8 @@ function wp_salt( string $scheme = 'auth' ): string {
 require_once dirname( __DIR__ ) . '/includes/Security/Token.php';
 require_once dirname( __DIR__ ) . '/includes/Security/PasswordHasher.php';
 require_once dirname( __DIR__ ) . '/includes/Security/RateLimitKey.php';
+require_once dirname( __DIR__ ) . '/includes/Database/Schema.php';
+require_once dirname( __DIR__ ) . '/includes/Security/RateLimiter.php';
 
 $issued = Token::issue();
 if ( 64 !== strlen( $issued['plain'] ) || 64 !== strlen( $issued['hash'] ) ) {
@@ -59,6 +61,17 @@ try {
 }
 if ( ! $invalid_scope ) {
 	fwrite( STDERR, "FAIL: invalid rate-limit scopes must be rejected.\n" );
+	exit( 1 );
+}
+
+$invalid_policy = false;
+try {
+	RateLimiter::consume( 'login-ip', 'identifier', 0, 60 );
+} catch ( InvalidArgumentException $exception ) {
+	$invalid_policy = true;
+}
+if ( ! $invalid_policy ) {
+	fwrite( STDERR, "FAIL: invalid rate-limit policies must be rejected before database access.\\n" );
 	exit( 1 );
 }
 
