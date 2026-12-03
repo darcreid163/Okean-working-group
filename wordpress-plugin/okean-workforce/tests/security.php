@@ -88,4 +88,4 @@ if ( ! $rejected ) {
 	exit( 1 );
 }
 
-echo "OK: opaque token generation/hash matching and password hashing policy.\n";
+echo "OK: token, keyed rate-limit identifier and password security primitives.\n";
