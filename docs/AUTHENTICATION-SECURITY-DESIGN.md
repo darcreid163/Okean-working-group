@@ -1,0 +1,167 @@
+# Okean Workforce — authentication and security design
+
+Status: design baseline for implementation; not a claim that authentication is already implemented.
+
+## 1. Security objectives
+
+- Workforce identities are separate from WordPress users and WooCommerce customers.
+- Every authenticated request is scoped to exactly one organization.
+- A user cannot choose or override the organization scope through request payloads after authentication.
+- No default organization, owner, employee, password, API key, or session is created on plugin activation.
+- No long-lived bearer credential is stored in Android application preferences or browser localStorage.
+- Passwords, invitation tokens, reset tokens, access tokens, and refresh tokens are never written to logs or audit metadata.
+- All authenticated traffic requires HTTPS.
+
+## 2. Identity and sign-in
+
+The current user key is unique on (organization_id, email), not globally. Therefore email-only sign-in is forbidden.
+
+Initial sign-in request:
+- organization_slug
+- email
+- password
+- optional device_label (untrusted display metadata only)
+
+The server resolves the organization by normalized slug, then resolves the normalized email within that organization. It checks organization status, user status, password hash, and account token_version. The organization identifier is established by the server and bound to the resulting session.
+
+Use the same generic authentication failure response for unknown organization, unknown email, wrong password, disabled organization, and disabled account. Do not reveal whether an organization or email exists. Apply throttling before expensive password verification and use a dummy password hash for unknown-account paths to reduce timing differences.
+
+Normalize email consistently (trim and lowercase) before storage and lookup. Validate and normalize organization slugs on creation; never accept an organization ID from the unauthenticated client as a substitute for the slug.
+
+## 3. Password handling
+
+- Use PHP password_hash() with PASSWORD_DEFAULT.
+- Verify with password_verify(); rehash with password_needs_rehash() after successful authentication when needed.
+- Never implement custom password hashing or reversible password encryption.
+- Enforce a documented minimum length and a generous maximum input length; do not silently truncate.
+- Do not require arbitrary periodic password changes.
+- Password reset tokens are random, single-use, stored only as a cryptographic hash, and expire. A reset invalidates existing sessions by incrementing token_version and revoking session rows.
+- Password reset responses must not disclose whether the account exists.
+
+## 4. Sessions and token lifecycle
+
+Use opaque random credentials generated with a cryptographically secure random source (at least 32 random bytes per token). Store only SHA-256 hashes of tokens in the database; compare hashes using constant-time comparison where applicable.
+
+Proposed defaults (configurable server-side, not client-controlled):
+- Access token lifetime: 15 minutes.
+- Refresh token idle lifetime: 30 days.
+- Refresh token absolute family lifetime: 90 days.
+- One refresh token per active session; rotate on every successful refresh.
+
+Each session belongs to exactly one organization and user and records:
+- session ID and refresh-token family ID;
+- user ID and organization ID;
+- access-token hash and expiry;
+- refresh-token hash, expiry and rotation metadata;
+- token_version snapshot;
+- created_at, last_used_at, revoked_at;
+- optional non-sensitive device label and hashed client metadata.
+
+Refresh rotation must be transactional:
+1. Lock and load the session/family row.
+2. Validate the presented refresh-token hash, expiry, revocation state, user status and token_version.
+3. Replace the refresh token hash and access token hash and advance expiry metadata.
+4. Commit before returning the new credentials.
+
+If a previously rotated refresh token is presented again, treat it as reuse: revoke the entire token family, record a security audit event, and require a fresh sign-in. Logout revokes the current session. “Log out all devices”, password reset, account disablement, and role/security changes revoke affected sessions and/or increment token_version.
+
+Do not use JWT unless a later measured requirement justifies it. Opaque tokens make revocation and tenant scoping simpler for this first-party system.
+
+## 5. First organization and OWNER provisioning
+
+Plugin activation must never create a default tenant or owner.
+
+Initial provisioning is a deliberate administrator action on the WordPress site:
+- Require an authenticated WordPress administrator with manage_options capability and a valid nonce, or provide an equivalent WP-CLI command restricted to trusted server operators.
+- Create the organization and a Workforce OWNER identity in Workforce-owned tables only. Do not create a WordPress user.
+- Do not accept or generate a default password.
+- Generate a cryptographically random, single-use invitation token; store only its hash and expiry.
+- Send the invitation URL to the intended owner through the configured mail transport. The raw token must not be stored in options, logs, audit events, or displayed again after dispatch.
+- The owner sets their own password through the invitation acceptance flow.
+- Invitation acceptance must atomically consume the token, activate the owner, set the password hash, and create the initial session.
+- Expired or consumed invitations cannot be reused. Resend creates a new token and invalidates the previous one.
+
+The provisioning action must be idempotency-protected to prevent accidental duplicate organizations or multiple initial owners. Any exceptional owner recovery must be an explicit, audited administrator operation.
+
+## 6. Proposed API surface
+
+Base namespace: /wp-json/okean-workforce/v1/
+
+Public, rate-limited:
+- POST /auth/login
+- POST /auth/refresh
+- POST /auth/invitations/accept
+- POST /auth/password/forgot
+- POST /auth/password/reset
+- GET /health (existing minimal endpoint)
+
+Authenticated:
+- POST /auth/logout
+- POST /auth/logout-all
+- GET /auth/me
+- POST /auth/password/change
+
+All authenticated endpoints derive organization_id and user_id from the validated session, never from client-supplied body or query parameters. Authorization checks organization status, user status, token_version, session revocation and the required permission on every request.
+
+Use a consistent error envelope with stable machine-readable codes and safe human-readable messages. Never return SQL errors, stack traces, token hashes, password hashes, or internal identifiers that are not needed by the client.
+
+## 7. Tenant isolation and authorization
+
+- Every repository query for tenant-owned data must include organization_id from the authenticated principal.
+- Never trust organization_id, role, user_id, or permission claims supplied by the client.
+- A manager cannot access another organization by changing a URL, query parameter, object ID, or request body.
+- Role checks are centralized in a permission service; controllers do not implement ad-hoc role comparisons.
+- Use deny-by-default authorization.
+- Add integration tests with at least two organizations and overlapping resource IDs. Verify cross-tenant read, update, delete, export, and guessed-ID attempts all fail without leaking data.
+- Audit security-sensitive actions with actor, organization, event key, subject reference, timestamp and privacy-preserving metadata.
+
+## 8. Rate limiting and abuse controls
+
+Rate-limit login, refresh, invitation acceptance, forgot-password and reset-password endpoints. Combine per-IP and per-account/workspace buckets using keyed hashes rather than storing raw IP/email in rate-limit records. Use atomic database updates or a reliable shared cache implementation; do not assume per-process memory is sufficient on a multi-worker host.
+
+Return generic throttling errors with Retry-After where appropriate. Avoid permanent account lockout that allows an attacker to deny service to a victim. Add bounded exponential delays and alert/audit repeated abuse.
+
+## 9. Android and manager cabinet storage
+
+Android:
+- Keep access and refresh credentials in Android Keystore-backed secure storage through a maintained Capacitor-compatible native implementation.
+- Never place tokens in localStorage, ordinary Preferences, logs, analytics, crash reports, or exported backups.
+- Clear local credentials on logout and handle refresh reuse/revocation by returning to sign-in.
+- Keep offline business data separate from credentials; local offline access must not imply server authorization.
+
+Manager cabinet:
+- Do not store bearer tokens in localStorage.
+- Prefer Secure, HttpOnly, SameSite cookies for browser sessions, with CSRF protection for state-changing requests, or a backend-for-frontend that keeps tokens server-side.
+- Restrict CORS to explicitly configured cabinet origins; never use wildcard origins with credentials.
+
+## 10. Required additive schema before implementation
+
+Keep migrations additive and versioned. Proposed new Workforce-owned tables:
+- owf_sessions: session and token-family state, token hashes, expiry and revocation.
+- owf_invitations: organization/user/email/role invitation state, token hash, expiry, consumed_at and inviter.
+- owf_password_resets: user/session scope, token hash, expiry and consumed_at.
+- owf_auth_attempts (or an equivalent proven shared rate-limit store): keyed bucket, window start, attempt count and expiry.
+
+Add indexes for token-hash lookup, family revocation, organization/user session listing, invitation expiry, and rate-limit bucket lookup. Store only token hashes. Do not add foreign keys until the migration and supported MySQL/MariaDB matrix has been verified; enforce tenant and referential constraints in repositories/services and tests.
+
+## 11. Implementation and acceptance gates
+
+1. Confirm the WordPress + MySQL integration workflow runs successfully against the current PR head.
+2. Add additive schema migration and fresh-install/upgrade tests.
+3. Implement secure token and password primitives with unit tests.
+4. Implement invitation and first-owner provisioning, including single-use/expiry/replay tests.
+5. Implement login, refresh rotation/reuse detection, logout, logout-all and /me.
+6. Add rate-limit tests and generic error/timing review.
+7. Add two-tenant authorization integration tests before any business endpoints.
+8. Add Android secure token storage and cabinet cookie/CSRF design before client authentication is enabled.
+9. Run staging acceptance on a disposable environment before any production installation.
+
+## 12. Explicit non-goals for this stage
+
+- No live Okean.market installation or database changes.
+- No employee self-registration.
+- No default OWNER credentials.
+- No WordPress employee accounts.
+- No shifts, payroll, approvals, rates or payouts.
+- No Android sync implementation.
+- No automatic role elevation or client-selected organization switching within an authenticated session.
