@@ -4,9 +4,10 @@
 
 ## Основная архитектура
 
-**Утверждена владельцем проекта 2026-12-03:** Okean Workforce Server — отдельный WordPress-плагин на существующем сайте `okean.market`. Он предоставляет собственный REST API, таблицы MySQL, авторизацию, роли, бизнес-логику, аудит и синхронизацию Android.
+**Утверждена владельцем проекта 2026-12-03:** Okean Workforce Server — отдельный WordPress-плагин на существующем сайте `okean.market`. Плагин предоставляет собственный REST API, таблицы MySQL, авторизацию, роли, бизнес-логику, аудит и синхронизацию Android.
 
 - Сервер: отдельный WordPress-плагин **Okean Workforce Server**.
+- Код плагина: [wordpress-plugin/okean-workforce](wordpress-plugin/okean-workforce/).
 - API namespace: `/wp-json/okean-workforce/v1/`.
 - Кабинет руководителя: отдельный **Okean Workforce Cabinet**, работающий через API.
 - Android: **СМЕНА**, Capacitor 7, application ID `com.okean.smena`.
@@ -14,7 +15,8 @@
 - Транспорт: HTTPS.
 - Развитие: дополнительные функции реализуются отдельными модулями плагина.
 
-Полная спецификация: [docs/WORKFORCE-ARCHITECTURE.md](docs/WORKFORCE-ARCHITECTURE.md).
+Полная архитектура: [docs/WORKFORCE-ARCHITECTURE.md](docs/WORKFORCE-ARCHITECTURE.md).
+Реализация ядра: [docs/WORDPRESS-PLUGIN-CORE.md](docs/WORDPRESS-PLUGIN-CORE.md).
 
 ## Принципы
 
@@ -28,7 +30,7 @@
 
 ## Существующий Node.js прототип
 
-В репозитории сохранён ранее подготовленный Node.js/Express + Prisma + MySQL backend и Beget Passenger runbook. После утверждения архитектуры 2026-12-03 этот вариант **не является основной production-архитектурой**. Код и PR сохраняются как технический прототип/референс; не развёртывать его на production и не удалять без отдельного решения.
+Ранее подготовленный Node.js/Express + Prisma + MySQL backend и Beget Passenger deployment plan сохранены как технический прототип/референс. После утверждения архитектуры 2026-12-03 этот вариант не является основной production-архитектурой. Не развёртывать его на production и не удалять без отдельного решения.
 
 ## Android build
 
@@ -43,12 +45,14 @@ cd android
 
 ## Текущий статус
 
-- Android-приложение пока остаётся локальным журналом; мобильная авторизация и синхронизация с сервером ещё не реализованы.
-- Утверждена новая основная архитектура WordPress-плагина; реализация самого плагина ещё не начата.
-- Существующий Node.js backend не развернут на Beget и оставлен в репозитории как прототип.
-- Перед включением на рабочем сайте обязательны staging, интеграционные тесты, проверка ролей/изоляции, резервного копирования и восстановления.
+- Создана первая основа WordPress-плагина: bootstrap, module registry, схема собственных таблиц и health endpoint.
+- Реализован только foundation 0.1.0; авторизация, сотрудники, смены, кабинет и синхронизация ещё не готовы.
+- Android-приложение пока остаётся локальным журналом.
+- Плагин не установлен на production; сайт `okean.market` не изменялся.
+- Node.js backend не развернут и оставлен как прототип.
+- Перед реальными сотрудниками обязательны WordPress/MySQL integration tests, staging, проверки ролей/изоляции, резервного копирования и восстановления.
 
 ## Исторические материалы
 
 - [Старая инструкция Beget/Passenger для Node.js прототипа](docs/BEGET-DEPLOYMENT.md).
-- [Предыдущий контракт Android ↔ Node.js API](docs/MOBILE-SYNC-CONTRACT.md) — использовать как источник фактической модели мобильного журнала, но обновить целевой API-контракт под WordPress-плагин.
+- [Предыдущий контракт Android ↔ Node.js API](docs/MOBILE-SYNC-CONTRACT.md) обновляется под WordPress REST API.
