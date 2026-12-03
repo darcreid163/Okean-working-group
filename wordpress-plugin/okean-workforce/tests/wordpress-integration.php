@@ -349,13 +349,13 @@ if ( is_wp_error( $logout_response ) || 200 !== $logout_response->get_status() )
 // when the same email address exists in two independent organizations.
 $tenant_two_slug = 'ci-' . strtolower( str_replace( '-', '', wp_generate_uuid4() ) );
 $tenant_two_password = 'CI-Tenant-Two-Password-2026!';
-$tenant_two = \\Okean\\Workforce\\Security\\FirstOwnerProvisioner::create(
+$tenant_two = \Okean\Workforce\Security\FirstOwnerProvisioner::create(
 	$tenant_two_slug,
 	'CI Workforce Tenant Two',
 	$owner_row['email'],
 	'CI Tenant Two Owner'
 );
-\\Okean\\Workforce\\Security\\InvitationAcceptor::accept( $tenant_two['invitation_token'], $tenant_two_password );
+\Okean\Workforce\Security\InvitationAcceptor::accept( $tenant_two['invitation_token'], $tenant_two_password );
 
 $tenant_two_login = new WP_REST_Request( 'POST', '/okean-workforce/v1/auth/login' );
 $tenant_two_login->set_param( 'organization_slug', $tenant_two_slug );
