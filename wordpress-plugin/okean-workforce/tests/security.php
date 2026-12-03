@@ -17,6 +17,7 @@ require_once dirname( __DIR__ ) . '/includes/Security/RateLimitKey.php';
 require_once dirname( __DIR__ ) . '/includes/Database/Schema.php';
 require_once dirname( __DIR__ ) . '/includes/Security/RateLimiter.php';
 require_once dirname( __DIR__ ) . '/includes/Security/InvitationAcceptor.php';
+require_once dirname( __DIR__ ) . '/includes/Security/SessionService.php';
 
 $issued = Token::issue();
 if ( 64 !== strlen( $issued['plain'] ) || 64 !== strlen( $issued['hash'] ) ) {
@@ -131,6 +132,28 @@ try {
 }
 if ( ! $invalid_invitation_password ) {
 	fwrite( STDERR, "FAIL: invitation acceptance must enforce the password policy before database access.\n" );
+	exit( 1 );
+}
+
+$invalid_access_token = false;
+try {
+	\Okean\Workforce\Security\SessionService::authenticate( 'invalid' );
+} catch ( RuntimeException $exception ) {
+	$invalid_access_token = true;
+}
+if ( ! $invalid_access_token ) {
+	fwrite( STDERR, "FAIL: malformed access tokens must be rejected before database access.\n" );
+	exit( 1 );
+}
+
+$invalid_refresh_token = false;
+try {
+	\Okean\Workforce\Security\SessionService::refresh( 'invalid' );
+} catch ( RuntimeException $exception ) {
+	$invalid_refresh_token = true;
+}
+if ( ! $invalid_refresh_token ) {
+	fwrite( STDERR, "FAIL: malformed refresh tokens must be rejected before database access.\n" );
 	exit( 1 );
 }
 
