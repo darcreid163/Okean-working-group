@@ -1,36 +1,132 @@
-# Okean Workforce — architecture and delivery plan
+# Okean Workforce — roadmap реализации
 
-## Product boundary
+## Актуальный статус на 2026-12-03
 
-One Okean organization workspace with three roles: OWNER, MANAGER, EMPLOYEE. The Android app is the employee client; the browser cabinet is the manager/owner client. PostgreSQL is the source of truth. The device may keep a local draft queue, but server-confirmed shift status and pay calculations are authoritative.
+Основная реализация ведётся в ветке `feature/wordpress-workforce-core`. PR #2 остаётся Draft и направлен в `feature/smena-android-foundation`.
 
-## Initial backend slice
+### Реализовано в foundation
 
-- Organization-scoped users and employee profiles.
-- bcrypt password hashes; short-lived JWT access tokens.
-- OWNER/MANAGER/EMPLOYEE role checks.
-- Shift draft → submitted → approved/rejected lifecycle.
-- Hourly-rate snapshot per shift; integer kopecks only.
-- Organization-scoped API queries and audit events.
-- Browser manager cabinet: overview, pending approvals, shift list, employee list, owner audit view.
-- Docker Compose deployment with PostgreSQL volume and Prisma migration.
+- Отдельный плагин Okean Workforce Server, модульная загрузка и health API.
+- Схема MySQL v3 с девятью собственными таблицами.
+- Безопасные примитивы токенов, хеширование паролей, HMAC rate-limit ключи и атомарный rate limiter с очисткой просроченных записей.
+- Транзакционное создание организации и первого OWNER в состоянии invited.
+- Внутренний сервис одноразового принятия приглашения с проверкой срока/состояния, установкой пароля, активацией, consume токена и аудитом.
+- SessionService: создание сессии, проверка access-токена, ротация refresh-токенов, обнаружение повторного использования старого refresh-токена с отзывом всей сессии, logout и logout-all.
+- REST API: `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `POST /auth/logout-all`, `GET /auth/me`.
+- Вход по slug организации + email + пароль; единая ошибка для неверных/неактивных учётных данных.
+- Rate limiting для login и refresh: keyed HMAC identifiers, без хранения исходного IP/email/token.
+- Tenant identity защищённых маршрутов берётся только из проверенного bearer access-токена.
+- Централизованный AccessPolicy с правилами OWNER/MANAGER/EMPLOYEE; значения ролей согласованы с lowercase значениями в БД.
+- TenantScopedRepository с обязательной организационной областью для чтения, списка, создания, изменения и удаления.
+- Первый конкретный репозиторий DepartmentRepository.
+- Двухорганизационные интеграционные тесты: tenant B не может читать, перечислять, изменять или удалять подразделение tenant A; подмена organization_id отклоняется.
+- Интеграционные проверки схемы, миграции, rate limiting, приглашений, сессий и REST auth lifecycle.
 
-## Required next iterations before production
+### Проверенный CI
 
-1. Authentication hardening: invitation links, password reset/change, refresh/session revocation, MFA for owners/managers, login/device audit.
-2. Mobile integration: sign-in screen, secure token storage using Android Keystore, offline outbox with idempotency keys, conflict resolution, sync status, server-side shift submission.
-3. Workforce operations: work locations, schedules, attendance clock-in/out, breaks, overtime, absence/leave, attachments, manager assignment.
-4. Pay rules: company-approved rounding, overtime/night/weekend multipliers, effective-dated rate history, correction workflow, exports for payroll.
-5. Cabinet: filters/date ranges, employee profile, schedule planner, reports/export, bulk review, permissions UI, audit search.
-6. Operations: HTTPS reverse proxy, backups and restore tests, monitoring/alerts, DB migrations in CI, integration tests, rate limiting for all write endpoints, privacy/data retention policies.
-7. Release: deploy staging, run two-account isolation tests, validate real employee flows, approve data processing documentation, then production.
+Последний подтверждённый кодовый HEAD: `cbd56c5923afd011dca3d3abce7e5bef8056062e`.
 
-## Non-negotiable invariants
+- GitHub Actions run #175: [47081767479](https://github.com/darcreid163/Okean-working-group/actions/runs/47081767479) — success.
+- PHP 8.1 — success.
+- PHP 8.3 — success.
+- WordPress + MySQL integration — success, включая двухорганизационные проверки изоляции `DepartmentRepository`.
 
-- No client-supplied organization ID is trusted.
-- Every query and mutation must be scoped by authenticated organization.
-- Employees can access only their own employee record and shifts.
-- Managers cannot create owners or view other organizations.
-- Approved shift data is immutable to employees; corrections require an audited manager workflow.
-- Secrets, database files, keystores and production data never enter Git.
-- The mobile app must not report a shift as synced until the server confirms it.
+Предыдущая проверка tenant identity на `/auth/me` остаётся отдельной от CRUD-проверки. Теперь добавлена реальная тестовая сущность подразделения: чужая организация не может прочитать, перечислить, изменить или удалить её через tenant-scoped repository.
+
+### Пока не реализовано и не открыто наружу
+
+- Защищённая административная операция создания первой организации/OWNER и безопасная отправка приглашения.
+- REST endpoint принятия приглашения с атомарной выдачей первой сессии.
+- Password reset/change и принудительный отзыв сессий при изменении статуса/пароля.
+- Подключение AccessPolicy к сервисам и будущим REST endpoints; сейчас централизованные базовые правила и репозиторий реализованы, но бизнес-endpoints ещё не открыты.
+- Расширение tenant-scoped repositories на остальные бизнес-сущности и дополнительные CRUD/isolation tests.
+- Бизнес-модули сотрудников, смен, согласований, начислений и выплат.
+- Кабинет руководителя и подключение Android к API.
+
+Плагин не установлен на production; `okean.market` не изменялся.
+
+## Принятая архитектура
+
+С 2026-12-03 основной production-вариант — отдельный WordPress-плагин **Okean Workforce Server** на существующем `okean.market`. Он предоставляет versioned REST API, собственные таблицы MySQL, собственную модель сотрудников и авторизации, разграничение доступа, бизнес-правила и аудит.
+
+Android-приложение **СМЕНА** — employee client. Кабинет руководителя — отдельный интерфейс через Workforce API. Дополнительные функции подключаются самостоятельными модулями плагина.
+
+Подробная спецификация: [WORKFORCE-ARCHITECTURE.md](WORKFORCE-ARCHITECTURE.md).
+Текущее ядро: [WORDPRESS-PLUGIN-CORE.md](WORDPRESS-PLUGIN-CORE.md).
+
+## Очерёдность следующих этапов
+
+### Этап 1 — стабилизация ядра
+
+Базовые пункты выполнены и подтверждены CI #149: PHP 8.1/8.3, plugin bootstrap, schema upgrade и WordPress/MySQL integration suite.
+
+Остаётся:
+1. Проверить prefix isolation и принять отдельное решение по multisite.
+2. Зафиксировать единый API error envelope, request validation и versioning rules.
+3. Провести отдельный security review SQL, транзакций и REST permissions.
+
+### Этап 2 — идентификация и доступ
+
+1. Реализовать защищённое provisioning первой организации/OWNER и безопасную доставку приглашения.
+2. Открыть принятие приглашения как REST endpoint с надёжной выдачей первой сессии.
+3. Реализовать password reset/change и account disablement с отзывом сессий.
+4. Расширить tenant-scoped repositories на сотрудников и другие бизнес-сущности; не допускать SQL без organization_id из principal.
+5. Подключить AccessPolicy к сервисному слою и проверить ограничения OWNER/MANAGER/EMPLOYEE на операциях.
+6. Дополнить двухорганизационные CRUD-тесты для каждой сущности до открытия бизнес-endpoints.
+
+### Этап 3 — оргструктура
+
+1. Организации и подразделения.
+2. Профили сотрудников и назначение руководителей.
+3. Приглашение, блокировка, увольнение и восстановление доступа.
+4. Аудит всех чувствительных изменений.
+
+### Этап 4 — смены и начисления
+
+1. Сохранить фактическую семантику текущего Android журнала.
+2. Разделить review status и payment status.
+3. Утвердить правила ставок, ручных корректировок, округления и расчёта.
+4. Реализовать смены, отправку на проверку и решение руководителя.
+5. Реализовать начисления и выплаты отдельными сущностями и журналом корректировок.
+
+### Этап 5 — кабинет руководителя
+
+1. Авторизация руководителя без доступа к WordPress Admin.
+2. Сводка и очередь согласований.
+3. Сотрудники, подразделения, график и календарь.
+4. Начисления, выплаты, отчёты и экспорт.
+5. Аудит и управление ролями в пределах разрешений.
+
+### Этап 6 — Android и синхронизация
+
+1. Согласовать окончательный API контракт.
+2. Добавить вход в Android и безопасное хранилище на Android Keystore.
+3. Реализовать offline outbox с idempotency keys.
+4. Реализовать cursor-based pull и tenant scoping.
+5. Реализовать conflict resolution и безопасный logout/account switch.
+6. Провести end-to-end offline/online тесты.
+
+### Этап 7 — эксплуатация и выпуск
+
+1. Staging-копия сайта, отдельные тестовые таблицы и тестовые учётные записи.
+2. Проверки backup/restore, обновления и rollback.
+3. Нагрузочные тесты с лимитами shared hosting.
+4. Проверка HTTPS, CORS, rate limits, privacy/data retention.
+5. Двухаккаунтные и multi-tenant security tests.
+6. Приёмка владельцем проекта; только затем production установка.
+
+## Непересматриваемые инварианты
+
+- Никакой клиентский organization_id не считается доверенным.
+- Каждый запрос и изменение ограничиваются организацией текущего пользователя.
+- EMPLOYEE получает только собственный профиль, смены и финансовые записи.
+- MANAGER не может создавать OWNER и не может читать другие организации.
+- Изменения подтверждённых смен и начислений идут через аудируемый correction workflow.
+- Деньги хранятся целыми копейками (integer minor units), не float.
+- Клиент не может назначить себе ставку или подтвердить собственную выплату.
+- Пароли, токены, ключи подписи, персональные и production данные не попадают в Git.
+- Приложение не показывает статус «синхронизировано», пока сервер не подтвердил запись.
+
+## Статус Node.js прототипа
+
+Ранее созданный Node.js/Express + Prisma backend и Passenger runbook сохранены для справки. Они не являются текущей production-архитектурой и не должны развёртываться как основной сервер без отдельного решения владельца проекта.
