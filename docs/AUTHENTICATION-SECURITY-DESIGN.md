@@ -1,6 +1,6 @@
 # Okean Workforce — authentication and security design
 
-Status: schema v3, password/token primitives, atomic rate limiter, first-OWNER provisioning, invitation acceptance and session lifecycle service are implemented. `AuthModule` now exposes organization-scoped login, refresh, logout, logout-all and current-profile REST routes. Login/refresh use database-backed keyed rate limits; protected routes derive tenant identity only from the validated bearer token. WordPress/MySQL integration assertions cover the REST authentication lifecycle, but current-head CI has not yet been confirmed successful. Initial invitation acceptance/session issuance and protected operator provisioning remain unexposed.
+Status: schema v3, password/token primitives, atomic rate limiter, first-OWNER provisioning, invitation acceptance, session lifecycle, centralized baseline `AccessPolicy`, and tenant-scoped repository primitives are implemented. `AuthModule` exposes organization-scoped login, refresh, logout, logout-all and current-profile REST routes. Login/refresh use database-backed keyed rate limits; protected routes derive tenant identity only from the validated bearer token. The department repository now enforces organization scope for reads, lists, inserts, updates and deletes; WordPress/MySQL CI validates two-tenant read/write isolation. Business endpoints, service-level role wiring, initial invitation session issuance and protected operator provisioning remain unexposed.
 
 ## 1. Security objectives
 
@@ -120,7 +120,10 @@ Authentication endpoints use stable machine-readable error codes and safe human-
 - Every repository query for tenant-owned data must include organization_id from the authenticated principal.
 - Never trust organization_id, role, user_id, or permission claims supplied by the client.
 - A manager cannot access another organization by changing a URL, query parameter, object ID, or request body.
-- Role checks are centralized in a permission service; controllers do not implement ad-hoc role comparisons.
+- Baseline role and tenant decisions are centralized in `Okean\\Workforce\\Security\\AccessPolicy`; business services must call it before repository operations. No business controller should implement ad-hoc role comparisons.
+- `Okean\\Workforce\\Database\\TenantScopedRepository` binds every query to the organization ID from the validated principal. Its insert/update field allowlist rejects caller-supplied `organization_id` and protected identifiers. The first concrete implementation is `DepartmentRepository`.
+- Integration tests verify tenant A can read its own department while tenant B cannot read, list, update or delete it; an attempted `organization_id` override is rejected.
+- Role values in `AccessPolicy` intentionally use the lowercase values persisted in `owf_users` (`owner`, `manager`, `employee`).
 - Use deny-by-default authorization.
 - Add integration tests with at least two organizations and overlapping resource IDs. Verify cross-tenant read, update, delete, export, and guessed-ID attempts all fail without leaking data.
 - Audit security-sensitive actions with actor, organization, event key, subject reference, timestamp and privacy-preserving metadata.
@@ -166,7 +169,7 @@ Add indexes for token-hash lookup, family revocation, organization/user session 
 4. Implement protected invitation/first-owner provisioning entry point and secure delivery; acceptance service and single-use replay test are implemented, but expiry/transport/API integration remain to be tested.
 5. Implement login and auth REST endpoints, connect invitation acceptance to initial session issuance, and implement /me.
 6. Add rate-limit tests and generic error/timing review.
-7. Add two-tenant authorization integration tests before any business endpoints.
+7. Implemented baseline `AccessPolicy` tests and two-tenant department repository read/write isolation tests. Extend this suite to each business resource and add service-level role enforcement before exposing endpoints.
 8. Add Android secure token storage and cabinet cookie/CSRF design before client authentication is enabled.
 9. Run staging acceptance on a disposable environment before any production installation.
 
