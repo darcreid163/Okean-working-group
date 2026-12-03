@@ -43,6 +43,7 @@ jobs:
       - name: Plugin bootstrap and health route test
         working-directory: wordpress-plugin/okean-workforce
         run: php tests/bootstrap.php
+      # Includes AccessPolicy role casing and tenant authorization contract checks.
       - name: Security primitive tests
         working-directory: wordpress-plugin/okean-workforce
         run: php tests/security.php
