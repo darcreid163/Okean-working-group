@@ -187,7 +187,7 @@ if ( ! is_array( $audit_row ) || 'organization.owner_invited' !== $audit_row['ev
 
 // Accept the invitation exactly once and activate the Workforce identity.
 $initial_password = 'CI-Owner-Initial-Password-2026!';
-$accepted         = \\Okean\\Workforce\\Security\\InvitationAcceptor::accept( $provisioned['invitation_token'], $initial_password );
+$accepted         = \Okean\Workforce\Security\InvitationAcceptor::accept( $provisioned['invitation_token'], $initial_password );
 if (
 	(int) $provisioned['organization_id'] !== $accepted['organization_id']
 	|| (int) $provisioned['user_id'] !== $accepted['user_id']
@@ -211,7 +211,7 @@ $acceptance_audit = $wpdb->get_row(
 if (
 	! is_array( $activated_owner )
 	|| 'active' !== $activated_owner['status']
-	|| ! \\Okean\\Workforce\\Security\\PasswordHasher::verify( $initial_password, $activated_owner['password_hash'] )
+	|| ! \Okean\Workforce\Security\PasswordHasher::verify( $initial_password, $activated_owner['password_hash'] )
 ) {
 	WP_CLI::error( 'Invitation acceptance did not activate the OWNER with the selected password.' );
 }
@@ -224,7 +224,7 @@ if ( ! is_array( $acceptance_audit ) || 'organization.invitation_accepted' !== $
 
 $replay_rejected = false;
 try {
-	\\Okean\\Workforce\\Security\\InvitationAcceptor::accept( $provisioned['invitation_token'], $initial_password );
+	\Okean\Workforce\Security\InvitationAcceptor::accept( $provisioned['invitation_token'], $initial_password );
 } catch ( RuntimeException $exception ) {
 	$replay_rejected = true;
 }
