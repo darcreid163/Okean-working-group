@@ -15,6 +15,40 @@ final class Schema {
 	public const VERSION = '3';
 
 	private const OPTION_NAME = 'owf_schema_version';
+	private const LOCK_OPTION = 'owf_schema_upgrade_lock';
+	private const LOCK_TTL = 300;
+
+	/**
+	 * Upgrade schema only when a version mismatch is detected.
+	 *
+	 * Called on admin and REST initialization so an updated plugin migrates
+	 * before its management/API routes are used, without running dbDelta on
+	 * ordinary public front-end page views.
+	 */
+	public static function maybe_upgrade(): void {
+		if ( version_compare( self::installed_version(), self::VERSION, '>=' ) ) {
+			return;
+		}
+
+		$now = time();
+		if ( ! add_option( self::LOCK_OPTION, $now, '', false ) ) {
+			$lock_time = (int) get_option( self::LOCK_OPTION, 0 );
+			if ( $lock_time > 0 && $lock_time < ( $now - self::LOCK_TTL ) ) {
+				delete_option( self::LOCK_OPTION );
+				if ( ! add_option( self::LOCK_OPTION, $now, '', false ) ) {
+					return;
+				}
+			} else {
+				return;
+			}
+		}
+
+		try {
+			self::install();
+		} finally {
+			delete_option( self::LOCK_OPTION );
+		}
+	}
 
 	/**
 	 * Install or upgrade plugin-owned tables.
