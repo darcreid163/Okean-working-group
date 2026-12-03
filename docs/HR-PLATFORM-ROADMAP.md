@@ -16,26 +16,30 @@
 - Вход по slug организации + email + пароль; единая ошибка для неверных/неактивных учётных данных.
 - Rate limiting для login и refresh: keyed HMAC identifiers, без хранения исходного IP/email/token.
 - Tenant identity защищённых маршрутов берётся только из проверенного bearer access-токена.
+- Централизованный AccessPolicy с правилами OWNER/MANAGER/EMPLOYEE; значения ролей согласованы с lowercase значениями в БД.
+- TenantScopedRepository с обязательной организационной областью для чтения, списка, создания, изменения и удаления.
+- Первый конкретный репозиторий DepartmentRepository.
+- Двухорганизационные интеграционные тесты: tenant B не может читать, перечислять, изменять или удалять подразделение tenant A; подмена organization_id отклоняется.
 - Интеграционные проверки схемы, миграции, rate limiting, приглашений, сессий и REST auth lifecycle.
 
 ### Проверенный CI
 
-Последний актуальный запуск для HEAD `ae6a876e9ae8fea590c2cd39bf77e45c67f7d129`:
+Последний подтверждённый кодовый HEAD: `cbd56c5923afd011dca3d3abce7e5bef8056062e`.
 
-- GitHub Actions run #159: [47076621198](https://github.com/darcreid163/Okean-working-group/actions/runs/47076621198).
+- GitHub Actions run #175: [47081767479](https://github.com/darcreid163/Okean-working-group/actions/runs/47081767479) — success.
 - PHP 8.1 — success.
 - PHP 8.3 — success.
-- WordPress + MySQL integration — success.
+- WordPress + MySQL integration — success, включая двухорганизационные проверки изоляции `DepartmentRepository`.
 
-В integration suite дополнительно подтверждены два tenant с одинаковым email, независимая организация при входе и невозможность изменить tenant через поддельный `organization_id` в `/auth/me`. Это проверка tenant identity на уровне аутентификации, а не полный CRUD isolation test: бизнес-endpoints и tenant-scoped repositories ещё не реализованы.
+Предыдущая проверка tenant identity на `/auth/me` остаётся отдельной от CRUD-проверки. Теперь добавлена реальная тестовая сущность подразделения: чужая организация не может прочитать, перечислить, изменить или удалить её через tenant-scoped repository.
 
 ### Пока не реализовано и не открыто наружу
 
 - Защищённая административная операция создания первой организации/OWNER и безопасная отправка приглашения.
 - REST endpoint принятия приглашения с атомарной выдачей первой сессии.
 - Password reset/change и принудительный отзыв сессий при изменении статуса/пароля.
-- Централизованные permission services и tenant-scoped repositories.
-- Автоматическая проверка изоляции двух и более организаций.
+- Подключение AccessPolicy к сервисам и будущим REST endpoints; сейчас централизованные базовые правила и репозиторий реализованы, но бизнес-endpoints ещё не открыты.
+- Расширение tenant-scoped repositories на остальные бизнес-сущности и дополнительные CRUD/isolation tests.
 - Бизнес-модули сотрудников, смен, согласований, начислений и выплат.
 - Кабинет руководителя и подключение Android к API.
 
@@ -66,8 +70,9 @@ Android-приложение **СМЕНА** — employee client. Кабинет 
 1. Реализовать защищённое provisioning первой организации/OWNER и безопасную доставку приглашения.
 2. Открыть принятие приглашения как REST endpoint с надёжной выдачей первой сессии.
 3. Реализовать password reset/change и account disablement с отзывом сессий.
-4. Внедрить централизованные permission services и tenant-scoped repositories.
-5. Расширить тесты двух организаций: чтение/изменение чужих бизнес-сущностей и ролевые ограничения OWNER/MANAGER/EMPLOYEE. Уже есть тест одинакового email в разных tenant и защиты tenant identity в `/auth/me`.
+4. Расширить tenant-scoped repositories на сотрудников и другие бизнес-сущности; не допускать SQL без organization_id из principal.
+5. Подключить AccessPolicy к сервисному слою и проверить ограничения OWNER/MANAGER/EMPLOYEE на операциях.
+6. Дополнить двухорганизационные CRUD-тесты для каждой сущности до открытия бизнес-endpoints.
 
 ### Этап 3 — оргструктура
 
