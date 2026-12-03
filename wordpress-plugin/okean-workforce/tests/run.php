@@ -8,13 +8,13 @@
 define( 'ABSPATH', __DIR__ . '/' );
 define( 'OWF_PATH', dirname( __DIR__ ) . '/' );
 
-require_once OWF_PATH . 'includes/Contracts/ModuleInterface.php';
-require_once OWF_PATH . 'includes/Core/ModuleRegistry.php';
-require_once OWF_PATH . 'includes/Database/Schema.php';
-
 use Okean\Workforce\Contracts\ModuleInterface;
 use Okean\Workforce\Core\ModuleRegistry;
 use Okean\Workforce\Database\Schema;
+
+require_once OWF_PATH . 'includes/Contracts/ModuleInterface.php';
+require_once OWF_PATH . 'includes/Core/ModuleRegistry.php';
+require_once OWF_PATH . 'includes/Database/Schema.php';
 
 final class TestModule implements ModuleInterface {
 	public int $calls = 0;
