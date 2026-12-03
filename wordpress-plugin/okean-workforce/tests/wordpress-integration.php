@@ -160,7 +160,7 @@ $organization_row = $wpdb->get_row(
 	ARRAY_A
 );
 $owner_row = $wpdb->get_row(
-	$wpdb->prepare( "SELECT id, role, status, password_hash FROM {$wpdb->prefix}owf_users WHERE id = %d AND organization_id = %d", $provisioned['user_id'], $provisioned['organization_id'] ),
+	$wpdb->prepare( "SELECT id, email, role, status, password_hash FROM {$wpdb->prefix}owf_users WHERE id = %d AND organization_id = %d", $provisioned['user_id'], $provisioned['organization_id'] ),
 	ARRAY_A
 );
 $invitation_row = $wpdb->get_row(
