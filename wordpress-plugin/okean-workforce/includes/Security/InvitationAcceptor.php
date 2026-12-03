@@ -145,9 +145,11 @@ final class InvitationAcceptor {
 				array(
 					'organization_id' => $organization_id,
 					'email'           => (string) $user['email'],
+					'consumed_at'     => null,
+					'revoked_at'      => null,
 				),
 				array( '%s' ),
-				array( '%d', '%s' )
+				array( '%d', '%s', '%s', '%s' )
 			);
 
 			$audit_inserted = $wpdb->insert(
