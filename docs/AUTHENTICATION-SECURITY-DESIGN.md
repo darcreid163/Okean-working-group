@@ -1,6 +1,6 @@
 # Okean Workforce — authentication and security design
 
-Status: security design baseline. Schema version 3 provides authentication storage. Opaque-token, password-hashing and keyed rate-limit identifier primitives are implemented and covered by unit tests. The atomic database-backed rate limiter and an internal transactional first-OWNER provisioning primitive are implemented with WordPress/MySQL integration assertions. Neither is wired to a public/admin/CLI entry point yet; invitation delivery/acceptance, authentication behavior and API endpoints are not implemented.
+Status: security design baseline. Schema version 3 provides authentication storage. Opaque-token, password-hashing and keyed rate-limit identifier primitives are implemented and covered by unit tests. The atomic database-backed rate limiter, transactional first-OWNER provisioning primitive and transactional one-time invitation acceptance are implemented with WordPress/MySQL integration assertions. Provisioning and acceptance are not wired to public/admin/CLI/API entry points; invitation delivery, session issuance, login and other authentication endpoints are not implemented.
 
 ## 1. Security objectives
 
@@ -75,7 +75,7 @@ Do not use JWT unless a later measured requirement justifies it. Opaque tokens m
 
 Plugin activation must never create a default tenant or owner.
 
-Implemented internal primitive: `Okean\\Workforce\\Security\\FirstOwnerProvisioner::create()` creates an organization, a Workforce OWNER in `invited` state, a one-time invitation hash (48-hour expiry), and an audit event in one database transaction. It creates no WordPress user and stores no raw invitation token. The raw token is returned once to its PHP caller. The primitive is deliberately not exposed through REST, wp-admin or WP-CLI until invitation acceptance and secure delivery are implemented. Integration assertions verify the pending identity, token-hash match, audit record and duplicate-slug rejection.
+Implemented internal primitives:\n- `Okean\\Workforce\\Security\\FirstOwnerProvisioner::create()` creates an organization, a Workforce OWNER in `invited` state, a one-time invitation hash (48-hour expiry), and an audit event in one database transaction. It creates no WordPress user and stores no raw invitation token.\n- `Okean\\Workforce\\Security\\InvitationAcceptor::accept()` locks and validates a pending invitation, sets the initial password hash, activates the invited Workforce identity, consumes the token, retires other pending invitations for that identity and records an audit event in one transaction. A consumed token cannot be replayed.\n\nBoth primitives are internal only. Provisioning and acceptance are deliberately not exposed through REST, wp-admin or WP-CLI until a protected operator entry point, secure mail delivery and the complete session-issuance flow are ready. Integration assertions cover pending state, token-hash match, activation, password verification, consumed state, replay rejection, audit records and duplicate-slug rejection.
 
 Initial provisioning is a deliberate administrator action on the WordPress site:
 - Require an authenticated WordPress administrator with manage_options capability and a valid nonce, or provide an equivalent WP-CLI command restricted to trusted server operators.
@@ -84,7 +84,7 @@ Initial provisioning is a deliberate administrator action on the WordPress site:
 - Generate a cryptographically random, single-use invitation token; store only its hash and expiry.
 - Send the invitation URL to the intended owner through the configured mail transport. The raw token must not be stored in options, logs, audit events, or displayed again after dispatch.
 - The owner sets their own password through the invitation acceptance flow.
-- Invitation acceptance must atomically consume the token, activate the owner, set the password hash, and create the initial session.
+- Invitation acceptance atomically consumes the token, activates the owner, sets the password hash and records the audit event. Initial session issuance is not yet implemented and must be completed before the flow is exposed to users.
 - Expired or consumed invitations cannot be reused. Resend creates a new token and invalidates the previous one.
 
 The provisioning action must be idempotency-protected to prevent accidental duplicate organizations or multiple initial owners. Any exceptional owner recovery must be an explicit, audited administrator operation.
@@ -96,7 +96,7 @@ Base namespace: /wp-json/okean-workforce/v1/
 Public, rate-limited:
 - POST /auth/login
 - POST /auth/refresh
-- POST /auth/invitations/accept
+- POST /auth/invitations/accept (not yet registered; internal acceptance service only)
 - POST /auth/password/forgot
 - POST /auth/password/reset
 - GET /health (existing minimal endpoint)
@@ -159,7 +159,7 @@ Add indexes for token-hash lookup, family revocation, organization/user session 
 1. Confirm the WordPress + MySQL integration workflow runs successfully against the current PR head.
 2. Add additive schema migration and fresh-install/upgrade tests.
 3. Implement secure token and password primitives with unit tests.
-4. Implement invitation and first-owner provisioning, including single-use/expiry/replay tests.
+4. Implement protected invitation/first-owner provisioning entry point and secure delivery; acceptance service and single-use replay test are implemented, but expiry/transport/API integration remain to be tested.
 5. Implement login, refresh rotation/reuse detection, logout, logout-all and /me.
 6. Add rate-limit tests and generic error/timing review.
 7. Add two-tenant authorization integration tests before any business endpoints.
