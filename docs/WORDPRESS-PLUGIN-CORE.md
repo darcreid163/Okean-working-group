@@ -1,4 +1,4 @@
-# Okean Workforce Server — foundation 0.5.0
+# Okean Workforce Server — foundation 0.6.0
 
 ## Purpose
 
@@ -26,7 +26,9 @@ The directory is a standard installable WordPress plugin. It can later be packag
 - `Core/Plugin.php`: composition root and `owf_register_modules` extension point.
 - `Database/Schema.php`: versioned schema installation using WordPress dbDelta.
 - `Modules/System/HealthModule.php`: minimal public health endpoint.
-- `Modules/Security/RateLimitMaintenanceModule.php`: daily bounded cleanup of expired authentication rate-limit buckets; its scheduled event is cleared on deactivation.\n- `Security/InvitationAcceptor.php`: transactional one-time invitation acceptance and activation of the invited Workforce identity.
+- `Modules/Security/RateLimitMaintenanceModule.php`: daily bounded cleanup of expired authentication rate-limit buckets; its scheduled event is cleared on deactivation.
+- `Security/InvitationAcceptor.php`: transactional one-time invitation acceptance and activation of the invited Workforce identity.
+- `Security/SessionService.php`: opaque-token session issue/validation, refresh rotation, consumed-refresh replay detection with family revocation, logout and logout-all.
 - `uninstall.php`: deliberately retains data.
 
 Extension modules implement `Okean\\Workforce\\Contracts\\ModuleInterface` and are supplied through the `owf_register_modules` filter. Module registration must not run schema migrations on ordinary front-end requests.
@@ -83,17 +85,20 @@ Implemented:
 - scope-separated HMAC-SHA-256 rate-limit bucket identifiers derived from the WordPress auth salt;
 - atomic MySQL rate-limit counter/window/block service with fail-closed storage errors and bounded expired-row cleanup;
 - daily scheduled cleanup module for expired authentication rate-limit buckets, without touching business/session/audit data;
-- internal transactional first-OWNER provisioning primitive that creates an organization, invited Workforce OWNER, hashed invitation and audit event together; it is not exposed to users or operators yet;\n- transactional invitation acceptance that locks the invitation, verifies expiry/state, sets the initial password hash, activates the invited identity, consumes the token, retires other pending invitations and writes an audit event; consumed-token replay is rejected;
+- internal transactional first-OWNER provisioning primitive that creates an organization, invited Workforce OWNER, hashed invitation and audit event together; it is not exposed to users or operators yet;
+- transactional invitation acceptance that locks the invitation, verifies expiry/state, sets the initial password hash, activates the invited identity, consumes the token, retires other pending invitations and writes an audit event; consumed-token replay is rejected;
+- transactional session service that issues opaque access/refresh tokens, stores only token hashes, validates access tokens against active user/organization and token_version, rotates both tokens, and revokes a session family on consumed refresh-token replay;
+- single-session logout and all-session revocation with token_version increment, token-ledger revocation and audit events;
 - password hashing/verification with Argon2id where available and explicit input-length bounds to prevent silent bcrypt truncation;
 - version-gated schema upgrades on admin/REST initialization, protected by a short-lived atomic option lock; ordinary public front-end page views do not run dbDelta;
 - non-destructive lifecycle behavior;
 - database-free module registry, schema-version/table-prefix, plugin bootstrap/health route and token/password/rate-limit primitive tests;
-- WordPress + MySQL integration assertions for all nine Workforce tables, v1-to-v3 additive upgrade, REST route, no WordPress employee account seeding, deactivation preservation, rate-limit threshold/block-expiry/cleanup behavior, first-OWNER provisioning and one-time invitation acceptance/replay rejection.
+- WordPress + MySQL integration assertions for all nine Workforce tables, v1-to-v3 additive upgrade, REST route, no WordPress employee account seeding, deactivation preservation, rate-limit threshold/block-expiry/cleanup behavior, first-OWNER provisioning, one-time invitation acceptance and session issue/validation/rotation/replay/logout/logout-all behavior.
 
 Not implemented:
-- credential validation and account/session lifecycle services;
+- login credential validation and authentication REST endpoints;
 - administrator-protected entry point and secure invitation delivery for first organization/OWNER provisioning;
-- login, refresh rotation/reuse detection, logout and password reset endpoints;
+- login, refresh, logout, logout-all and password reset REST endpoints;
 - session authentication middleware and centralized permissions;
 - tenant-scoped repositories and two-organization isolation tests;
 - employee/departments management endpoints;
@@ -107,7 +112,7 @@ Not implemented:
 1. Obtain a successful current-head WordPress + MySQL integration CI run. The latest observed workflow runs currently report failure without exposing job details; do not treat CI as passed.
 2. Confirm the new v1-to-v3 schema-upgrade and MySQL rate-limit integration tests on a successful CI run.
 3. Implement administrator-protected organization/first-OWNER invitation provisioning.
-4. Implement password/session lifecycle services and test expiry, rotation, replay detection and revocation.
+4. Implement login and authentication endpoints, connect invitation acceptance to initial session issuance, and test password/session expiry and revocation.
 5. Implement centralized permission checks and two-tenant isolation fixtures before business endpoints.
 6. Wire rate limiting into login, refresh, invitation and password-reset endpoints; add bounded cleanup for expired buckets.
 7. Complete Android Keystore token storage and manager-cabinet cookie/CSRF handling before enabling client sign-in.
