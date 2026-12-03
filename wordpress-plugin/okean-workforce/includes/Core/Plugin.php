@@ -8,6 +8,7 @@
 namespace Okean\Workforce\Core;
 
 use Okean\Workforce\Modules\System\HealthModule;
+use Okean\Workforce\Modules\Security\RateLimitMaintenanceModule;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
