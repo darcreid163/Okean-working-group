@@ -379,7 +379,10 @@ final class SessionService {
 		self::begin();
 		try {
 			$session = self::lock_session( $tables['sessions'], $principal['session_id'] );
-			if ( is_array( $session ) && null === $session['revoked_at'] ) {
+			if ( ! is_array( $session ) ) {
+				throw new RuntimeException( 'Unable to revoke session.' );
+			}
+			if ( null === $session['revoked_at'] ) {
 				self::revoke_session( $tables, $principal['session_id'] );
 				self::audit( $tables['audit_events'], $principal['organization_id'], $principal['user_id'], 'session.revoked', $principal['session_id'], array( 'reason' => 'logout', 'session_id' => $principal['session_id'] ) );
 			}
