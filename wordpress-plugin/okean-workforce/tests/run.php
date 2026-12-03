@@ -10,6 +10,23 @@ use Okean\Workforce\Core\ModuleRegistry;
 use Okean\Workforce\Database\Schema;
 
 define( 'ABSPATH', __DIR__ . '/' );
+
+$GLOBALS['owf_test_options'] = array( 'owf_schema_version' => '3' );
+function get_option( string $name, $default = false ) {
+	return $GLOBALS['owf_test_options'][ $name ] ?? $default;
+}
+function add_option( string $name, $value, string $deprecated = '', $autoload = 'yes' ): bool {
+	unset( $deprecated, $autoload );
+	if ( array_key_exists( $name, $GLOBALS['owf_test_options'] ) ) {
+		return false;
+	}
+	$GLOBALS['owf_test_options'][ $name ] = $value;
+	return true;
+}
+function delete_option( string $name ): bool {
+	unset( $GLOBALS['owf_test_options'][ $name ] );
+	return true;
+}
 define( 'OWF_PATH', dirname( __DIR__ ) . '/' );
 
 require_once OWF_PATH . 'includes/Contracts/ModuleInterface.php';
@@ -57,6 +74,12 @@ $expected_tables = array(
 
 if ( $expected_tables !== $tables ) {
 	fwrite( STDERR, "FAIL: Workforce tables must use the active WordPress prefix.\n" );
+	exit( 1 );
+}
+
+Schema::maybe_upgrade();
+if ( isset( $GLOBALS['owf_test_options']['owf_schema_upgrade_lock'] ) ) {
+	fwrite( STDERR, "FAIL: current schema must not acquire an upgrade lock.\\n" );
 	exit( 1 );
 }
 
