@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 final class Schema {
-	public const VERSION = '2';
+	public const VERSION = '3';
 
 	private const OPTION_NAME = 'owf_schema_version';
 
@@ -117,6 +117,24 @@ final class Schema {
 			KEY refresh_expiry (refresh_expires_at)
 		) {$charset_collate};";
 
+		// Version 3: retain consumed refresh-token hashes for replay detection.
+		$sql[] = "CREATE TABLE {$tables['session_tokens']} (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			session_id char(36) NOT NULL,
+			family_id char(36) NOT NULL,
+			token_hash char(64) NOT NULL,
+			token_type varchar(16) NOT NULL,
+			issued_at datetime NOT NULL,
+			expires_at datetime NOT NULL,
+			consumed_at datetime NULL,
+			revoked_at datetime NULL,
+			PRIMARY KEY  (id),
+			UNIQUE KEY token_hash (token_hash),
+			KEY session_tokens (session_id,token_type),
+			KEY family_tokens (family_id,token_type),
+			KEY token_expiry (expires_at)
+		) {$charset_collate};";
+
 		$sql[] = "CREATE TABLE {$tables['invitations']} (
 			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
 			organization_id bigint(20) unsigned NOT NULL,
@@ -193,8 +211,9 @@ final class Schema {
 			'departments'    => $wpdb->prefix . 'owf_departments',
 			'audit_events'   => $wpdb->prefix . 'owf_audit_events',
 			'sessions'       => $wpdb->prefix . 'owf_sessions',
+			'session_tokens' => $wpdb->prefix . 'owf_session_tokens',
 			'invitations'    => $wpdb->prefix . 'owf_invitations',
-			'password_resets'=> $wpdb->prefix . 'owf_password_resets',
+			'password_resets' => $wpdb->prefix . 'owf_password_resets',
 			'auth_attempts'  => $wpdb->prefix . 'owf_auth_attempts',
 		);
 	}
