@@ -93,7 +93,17 @@ final class Schema {
 		) {$charset_collate};";
 
 		foreach ( $sql as $statement ) {
+			$wpdb->last_error = '';
 			dbDelta( $statement );
+
+			if ( ! empty( $wpdb->last_error ) ) {
+				wp_die(
+					esc_html__(
+						'Okean Workforce could not install its database schema. Check database permissions and server logs.',
+						'okean-workforce'
+					)
+				);
+			}
 		}
 
 		update_option( self::OPTION_NAME, self::VERSION, false );
