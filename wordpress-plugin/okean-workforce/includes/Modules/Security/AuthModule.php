@@ -48,7 +48,7 @@ final class AuthModule implements ModuleInterface {
 			)
 		);
 		register_rest_route(
-			self::NAMESPACE,
+			self::API_NAMESPACE,
 			'/auth/refresh',
 			array(
 				'methods'             => 'POST',
@@ -58,7 +58,7 @@ final class AuthModule implements ModuleInterface {
 			)
 		);
 		register_rest_route(
-			self::NAMESPACE,
+			self::API_NAMESPACE,
 			'/auth/logout',
 			array(
 				'methods'             => 'POST',
@@ -67,7 +67,7 @@ final class AuthModule implements ModuleInterface {
 			)
 		);
 		register_rest_route(
-			self::NAMESPACE,
+			self::API_NAMESPACE,
 			'/auth/logout-all',
 			array(
 				'methods'             => 'POST',
@@ -76,7 +76,7 @@ final class AuthModule implements ModuleInterface {
 			)
 		);
 		register_rest_route(
-			self::NAMESPACE,
+			self::API_NAMESPACE,
 			'/auth/me',
 			array(
 				'methods'             => 'GET',
