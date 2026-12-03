@@ -1204,67 +1204,13 @@ const KEY='smena.v1';
 
 
 function seed(){
-
-  const mk=(o,cat,h,r,st,note)=>({id:uid(),date:iso(addD(T,o)),cat,hours:h,rate:r,amount:h*r,st,note,createdAt:Date.now()+o,paidAt:st==='paid'?iso(addD(T,o)):undefined});
-
+  // Новая установка начинается с чистого профиля: никаких вымышленных смен и доходов.
   return {
-
-    entries:[
-
-      mk(-21,'loader',6,350,'paid','Разгрузка фуры, рынок'),
-
-      mk(-19,'unload',5,320,'paid','Мебель, 5 этаж без лифта'),
-
-      mk(-17,'build',8,400,'paid','Опалубка, частный дом'),
-
-      mk(-14,'courier',4,280,'paid','Доставка по посёлку'),
-
-      mk(-12,'loader',6,350,'paid','Погрузка стройматериалов'),
-
-      mk(-9,'clean',5,300,'paid','Генеральная после ремонта'),
-
-      mk(-6,'build',7,400,'paid','Кладка, помощник каменщика'),
-
-      mk(-3,'unload',4,320,'paid','Фура с напитками, магазин'),
-
-      mk(-2,'loader',5,350,'done','Склад, паллеты'),
-
-      mk(-1,'courier',3,280,'done','Заказы по Октябрьскому'),
-
-      mk(0,'clean',3,300,'done','Уборка офиса'),
-
-      mk(1,'build',8,400,'planned','Стройка, договорились на 8 ч'),
-
-      mk(2,'unload',5,320,'planned','Разгрузка, автостанция'),
-
-      mk(4,'loader',6,350,'planned','Переезд, газель')
-
-    ],
-
-    goals:[
-
-      {id:uid(),title:'Закрыть долги',target:30000,deadline:iso(addD(T,8)),icon:'wallet',color:'gr',celebrated:false,
-
-        contributions:[{a:6900,d:iso(addD(T,-17)),l:'Неделя 1'},{a:4720,d:iso(addD(T,-9)),l:'Неделя 2'},{a:4080,d:iso(addD(T,-3)),l:'Неделя 3'}]},
-
-      {id:uid(),title:'Резерв на январь',target:15000,deadline:iso(addD(T,59)),icon:'flame',color:'bl',celebrated:false,
-
-        contributions:[{a:1200,d:iso(addD(T,-1)),l:'Отложено'}]}
-
-    ],
-
-    views:[
-
-      {id:'v1',name:'Оплаченные',f:{q:'',st:['paid'],cats:[],range:'all',sort:'date_desc'}},
-
-      {id:'v2',name:'К получению',f:{q:'',st:['done'],cats:[],range:'all',sort:'date_desc'}}
-
-    ],
-
-    settings:{sound:true,haptics:true,name:'Серёга'}
-
+    entries:[],
+    goals:[],
+    views:[],
+    settings:{sound:true,haptics:true,name:''}
   };
-
 }
 
 function load(){
@@ -1273,7 +1219,7 @@ function load(){
 
     if(!s||!Array.isArray(s.entries)||!Array.isArray(s.goals))return null;
 
-    s.views=Array.isArray(s.views)?s.views:[];s.settings=Object.assign({sound:true,haptics:true,name:'Серёга'},s.settings||{});
+    s.views=Array.isArray(s.views)?s.views:[];s.settings=Object.assign({sound:true,haptics:true,name:''},s.settings||{});
 
     return s;}catch(e){return null;}
 
@@ -2684,7 +2630,7 @@ function settingsSheet(){
 
   `,onMount(b){
 
-    b.querySelector('#set-name').onchange=ev=>{S.settings.name=ev.target.value.trim()||'Серёга';save();renderHome();};
+    b.querySelector('#set-name').onchange=ev=>{S.settings.name=ev.target.value.trim()||'Сотрудник';save();renderHome();};
 
     b.querySelector('#set-sound').onchange=ev=>{S.settings.sound=ev.target.checked;save();syncSoundBtn();if(S.settings.sound)sfx.pop();};
 
@@ -2764,7 +2710,7 @@ function sanitizeImport(o){
 
   const views=Array.isArray(o.views)?o.views.filter(v=>v&&v.name&&v.f).map(v=>({id:String(v.id||uid()),name:String(v.name).slice(0,24),f:{q:'',st:[],cats:[],range:'all',sort:'date_desc',...v.f}})):[];
 
-  return{entries,goals,views,settings:Object.assign({sound:true,haptics:true,name:'Серёга'},o.settings||{})};
+  return{entries,goals,views,settings:Object.assign({sound:true,haptics:true,name:''},o.settings||{})};
 
 }
 
@@ -3121,9 +3067,9 @@ document.addEventListener('click',e=>{
 
     case 'reset-demo':
 
-      confirmSheet({title:'Восстановить демо?',text:'Текущие данные заменятся демонстрационными записями.',ok:'Заменить',onOk(){
+      confirmSheet({title:'Сбросить данные?',text:'Все смены, цели и сохранённые виды будут очищены.',ok:'Заменить',onOk(){
 
-        S=seed();save();goalSig='';ui.plan.goal=S.goals[0]?.id||null;exitSelect();renderAll();sfx.success();snack('Демо-данные восстановлены');
+        S=seed();save();goalSig='';ui.plan.goal=S.goals[0]?.id||null;exitSelect();renderAll();sfx.success();snack('Профиль очищен');
 
       }});break;
 
