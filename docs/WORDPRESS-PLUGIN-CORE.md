@@ -1,8 +1,8 @@
-# Okean Workforce Server — foundation 0.1.0
+# Okean Workforce Server — foundation 0.2.0
 
 ## Purpose
 
-This document describes the first code foundation of the approved WordPress-plugin architecture. It does not claim that Workforce is ready for production or that the plugin has been installed on Okean.market.
+This document describes the WordPress-plugin foundation and the first additive authentication-storage migration. It does not claim that Workforce is ready for production or that the plugin has been installed on Okean.market.
 
 ## Repository location
 
@@ -30,7 +30,7 @@ The directory is a standard installable WordPress plugin. It can later be packag
 
 Extension modules implement `Okean\\Workforce\\Contracts\\ModuleInterface` and are supplied through the `owf_register_modules` filter. Module registration must not run schema migrations on ordinary front-end requests.
 
-## Initial owned tables
+## Workforce-owned tables
 
 Names are derived from the active WordPress table prefix; the examples below use `wp_`.
 
@@ -40,10 +40,16 @@ Names are derived from the active WordPress table prefix; the examples below use
 | `wp_owf_users` | Workforce identities, roles and password hashes |
 | `wp_owf_departments` | Organization departments |
 | `wp_owf_audit_events` | Append-oriented security/business audit events |
+| `wp_owf_sessions` | Opaque access/refresh token hashes, session family and revocation state |
+| `wp_owf_invitations` | One-time owner/employee invitation token hashes and expiry |
+| `wp_owf_password_resets` | One-time password reset token hashes and expiry |
+| `wp_owf_auth_attempts` | Hashed rate-limit buckets; no raw email or IP stored |
 
-The schema intentionally does not create foreign keys in the initial dbDelta migration. Referential integrity and organization scoping must be enforced by repository/service layers and verified with integration tests before business endpoints are exposed.
+Schema version 2 adds the four authentication tables with dbDelta. It is additive and does not drop or rewrite the four version-1 tables. Tokens are represented in storage by hashes, never raw credentials. Session records are scoped to organization and user. The rate-limit table stores keyed bucket hashes rather than raw account or network identifiers.
 
-The initial users table has a unique key on (organization_id, email). Authentication must therefore include an organization/workspace identifier or another unambiguous account discovery mechanism; email alone is not globally unique.
+The schema intentionally does not create foreign keys in dbDelta migrations. Referential integrity and organization scoping must be enforced by repository/service layers and verified with integration tests before business endpoints are exposed.
+
+The users table has a unique key on (organization_id, email). Authentication must therefore include an organization/workspace identifier; email alone is not globally unique.
 
 No organization, owner, employee, or password is seeded during activation. The authentication and first-owner provisioning design is documented in [AUTHENTICATION-SECURITY-DESIGN.md](AUTHENTICATION-SECURITY-DESIGN.md). Never ship a default password.
 
@@ -64,32 +70,35 @@ No organization, owner, employee, or password is seeded during activation. The a
 
 ## Current implementation boundary
 
-Implemented in this foundation:
+Implemented:
 - plugin bootstrap and namespace autoloading;
 - module contract, registry and extension hook;
-- first non-sensitive health endpoint;
-- initial owned-table schema;
+- minimal public health endpoint;
+- version-1 organization/user/department/audit schema;
+- version-2 additive authentication storage schema (sessions, invitations, password resets and hashed rate-limit buckets);
 - non-destructive lifecycle behavior;
-- database-free module registry, table-prefix and plugin bootstrap/health route tests;
-- WordPress + MySQL integration assertions for schema creation, REST route, no WordPress employee account seeding and deactivation preservation.
+- database-free module registry, schema-version/table-prefix and plugin bootstrap/health route tests;
+- WordPress + MySQL integration assertions for all eight Workforce tables, schema version, REST route, no WordPress employee account seeding and deactivation preservation.
 
 Not implemented:
-- workforce login, invitations, password reset, sessions, refresh-token rotation/revocation;
-- role/organization authorization middleware;
-- repositories and domain services;
+- password hashing/verification service and credential validation;
+- first organization/OWNER provisioning and invitation delivery/acceptance;
+- login, refresh rotation/reuse detection, logout and password reset endpoints;
+- session authentication middleware and centralized permissions;
+- tenant-scoped repositories and two-organization isolation tests;
 - employee/departments management endpoints;
 - shifts, approval, rates, accruals or payouts;
 - manager cabinet;
-- Android API client and offline synchronization;
+- Android API client, secure token storage and offline synchronization;
 - staging deployment or production installation.
 
 ## Next engineering gate
 
-The security design is documented but not yet implemented. Before business endpoints:
-1. obtain a successful current-head WordPress + MySQL integration CI run;
-2. add additive session/invitation/password-reset/rate-limit schema migrations and fresh-install/upgrade tests;
-3. implement password/session primitives, first-owner invitation provisioning and refresh-token rotation;
-4. implement centralized permission checks and two-tenant isolation fixtures;
-5. standardize API errors and request validation;
-6. complete Android Keystore token storage and manager-cabinet cookie/CSRF handling before enabling client sign-in;
-7. pass staging acceptance on a disposable environment.
+1. Obtain a successful current-head WordPress + MySQL integration CI run. The latest observed workflow runs currently report failure without exposing job details; do not treat CI as passed.
+2. Add schema upgrade tests from version 1 to version 2, not just fresh-install tests.
+3. Implement password/session primitives and test token entropy, hashing, expiry, rotation, replay detection and revocation.
+4. Implement administrator-protected organization/first-OWNER invitation provisioning.
+5. Implement centralized permission checks and two-tenant isolation fixtures before business endpoints.
+6. Standardize API errors, request validation and shared rate limiting.
+7. Complete Android Keystore token storage and manager-cabinet cookie/CSRF handling before enabling client sign-in.
+8. Pass staging acceptance on a disposable environment.
