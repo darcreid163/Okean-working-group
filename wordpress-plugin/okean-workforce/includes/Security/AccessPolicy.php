@@ -15,9 +15,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 final class AccessPolicy {
-	public const ROLE_OWNER    = 'OWNER';
-	public const ROLE_MANAGER  = 'MANAGER';
-	public const ROLE_EMPLOYEE = 'EMPLOYEE';
+	public const ROLE_OWNER    = 'owner';
+	public const ROLE_MANAGER  = 'manager';
+	public const ROLE_EMPLOYEE = 'employee';
 
 	private const ROLES = array(
 		self::ROLE_OWNER,
