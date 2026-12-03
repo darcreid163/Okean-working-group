@@ -69,15 +69,15 @@ final class RateLimiter {
 						window_started_at
 					)
 				),
-				blocked_until = IF(
-					blocked_until IS NOT NULL AND blocked_until > %s,
-					blocked_until,
-					IF(attempt_count >= %d, %s, NULL)
-				),
 				expires_at = IF(
 					blocked_until IS NOT NULL AND blocked_until > %s,
 					expires_at,
 					%s
+				),
+				blocked_until = IF(
+					blocked_until IS NOT NULL AND blocked_until > %s,
+					blocked_until,
+					IF(attempt_count >= %d, %s, NULL)
 				),
 				updated_at = %s",
 			$bucket_hash,
