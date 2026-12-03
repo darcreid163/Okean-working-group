@@ -5,7 +5,6 @@ import rateLimit from "express-rate-limit";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { z } from "zod";
-import { PrismaClient } from "@prisma/client";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import crypto from "node:crypto";
@@ -30,7 +29,8 @@ const shiftSchema = z.object({
 });
 const decisionSchema = z.object({ decision: z.enum(["APPROVED", "REJECTED"]), comment: z.string().trim().max(500).optional() });
 
-export function createApp({ prisma = new PrismaClient(), jwtSecret = process.env.JWT_SECRET, allowedOrigins = process.env.CORS_ORIGIN || "" } = {}) {
+export function createApp({ prisma, jwtSecret = process.env.JWT_SECRET, allowedOrigins = process.env.CORS_ORIGIN || "" } = {}) {
+  if (!prisma) throw new Error("A configured PrismaClient instance is required");
   if (!jwtSecret || jwtSecret.length < 32) throw new Error("JWT_SECRET must contain at least 32 characters");
   const app = express();
   app.disable("x-powered-by");
