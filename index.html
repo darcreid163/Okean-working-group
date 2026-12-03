@@ -998,7 +998,7 @@ input[type=range]::-moz-range-track{height:6px;border-radius:99px;background:tra
   <button class="fab rip" data-a="fab" aria-label="Новая смена" id="fab"></button>
 
 
-\  <nav class="bottomnav" id="bottomnav" aria-label="Разделы"></nav>
+  <nav class="bottomnav" id="bottomnav" aria-label="Разделы"></nav>
 
 
 
@@ -1941,7 +1941,7 @@ function timelineSVG(c){
   const span=Math.max(1,(end-start)/DAY);
 
   const x=d=>L+((d-start)/DAY)/span*(W-L-R);
-\  const ymax=Math.max(1,c.remaining*1.1);
+  const ymax=Math.max(1,c.remaining*1.1);
 
   const y=v=>Tp+(1-v/ymax)*(H-Tp-B);
 
@@ -2940,7 +2940,7 @@ document.addEventListener('click',e=>{
     case 'filter-toggle':{
 
       const p=$('#f-panel');p.hidden=!p.hidden;
-\      el.classList.toggle('on',!p.hidden);el.setAttribute('aria-expanded',String(!p.hidden));sfx.tap();break;}
+      el.classList.toggle('on',!p.hidden);el.setAttribute('aria-expanded',String(!p.hidden));sfx.tap();break;}
 
     case 'select-toggle':
 
