@@ -5,14 +5,14 @@
 ## Архитектура
 
 - Android employee app: Capacitor 7, application ID `com.okean.smena`.
-- Backend: Node.js 22 + Express 5 + Prisma 6.
-- Database: PostgreSQL 17.
+- Backend: Node.js 24 + Express 5 + Prisma ORM 7.
+- Database: MySQL 8.0 (Beget virtual hosting).
 - Manager cabinet: `https://<your-host>/admin/` (served by backend).
 - API: `/api/*`; roles OWNER, MANAGER, EMPLOYEE.
 - Shift workflow: DRAFT → SUBMITTED → APPROVED / REJECTED.
 - CI: Android APK workflow and Backend checks workflow.
 
-## Backend quick start
+## Deployment target\n\n- Hosting: Beget ordinary virtual hosting (Passenger + MySQL), subdomain `hr.okean.market`.\n- Deployment runbook: [docs/BEGET-DEPLOYMENT.md](docs/BEGET-DEPLOYMENT.md).\n- Mobile sync contract: [docs/MOBILE-SYNC-CONTRACT.md](docs/MOBILE-SYNC-CONTRACT.md).\n\n## Backend quick start
 
 ```bash
 cd server
