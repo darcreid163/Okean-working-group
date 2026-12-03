@@ -1,4 +1,4 @@
-# Okean Working Group — СМЕНА
+# Okean Workforce — СМЕНА
 
 Мобильное приложение работников Okean и веб-кабинет руководителя.
 
@@ -6,24 +6,35 @@
 
 - Android employee app: Capacitor 7, application ID `com.okean.smena`.
 - Backend: Node.js 24 + Express 5 + Prisma ORM 7.
-- Database: MySQL 8.0 (Beget virtual hosting).
-- Manager cabinet: `https://<your-host>/admin/` (served by backend).
-- API: `/api/*`; roles OWNER, MANAGER, EMPLOYEE.
+- Database: MySQL 8.0 (целевой вариант для Beget virtual hosting).
+- Manager cabinet: `https://hr.okean.market/admin/`.
+- API: `https://hr.okean.market/api/*`; roles OWNER, MANAGER, EMPLOYEE.
 - Shift workflow: DRAFT → SUBMITTED → APPROVED / REJECTED.
-- CI: Android APK workflow and Backend checks workflow.
 
-## Deployment target\n\n- Hosting: Beget ordinary virtual hosting (Passenger + MySQL), subdomain `hr.okean.market`.\n- Deployment runbook: [docs/BEGET-DEPLOYMENT.md](docs/BEGET-DEPLOYMENT.md).\n- Mobile sync contract: [docs/MOBILE-SYNC-CONTRACT.md](docs/MOBILE-SYNC-CONTRACT.md).\n\n## Backend quick start
+## Размещение
+
+- Hosting: обычный виртуальный хостинг Beget (Passenger + MySQL).
+- Subdomain: `hr.okean.market`.
+- Развёртывание: [docs/BEGET-DEPLOYMENT.md](docs/BEGET-DEPLOYMENT.md).
+- Контракт будущей мобильной синхронизации: [docs/MOBILE-SYNC-CONTRACT.md](docs/MOBILE-SYNC-CONTRACT.md).
+
+## Локальная разработка backend
+
+Подробные команды и профиль Docker + MySQL: [server/README.md](server/README.md).
 
 ```bash
 cd server
 cp .env.example .env
-# Replace all placeholder secrets before starting
-docker compose up -d --build
+# Replace local-only placeholders and secrets
+docker compose up -d db
+docker compose build api
+docker compose run --rm api npm run db:migrate
+docker compose up -d api
 ```
 
-Open `http://localhost:8080/admin/`. The initial OWNER account is created once from BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_PASSWORD. Remove bootstrap credentials after the first successful startup. See [server/README.md](server/README.md) for deployment and API details.
+Open `http://localhost:3000/admin/`.
 
-**Do not expose PostgreSQL or port 8080 directly to the public internet.** Deploy behind HTTPS reverse proxy, set an exact CORS_ORIGIN, configure firewall and encrypted backups. Do not commit .env, production data, keystores or credentials.
+**Важно:** Docker Compose предназначен для локальной разработки. На виртуальном хостинге Beget используется Passenger и MySQL, предоставленный панелью. Не открывать базу данных публично и не менять document root существующего `okean.market`.
 
 ## Android build
 
@@ -34,10 +45,15 @@ cd android
 ./gradlew assembleDebug
 ```
 
-Use the same release keystore for every published update. Never change `com.okean.smena`. Signing setup is documented in [SECURITY.md](SECURITY.md).
+Для всех опубликованных обновлений сохранять одну и ту же release-подпись и application ID `com.okean.smena`. Подробности подписания — в [SECURITY.md](SECURITY.md).
 
-## Current delivery status
+## Текущий статус
 
-The first server/cabinet slice is implemented on the feature branch. The Android app still operates as its original local-first journal and is **not yet connected to this API**. Mobile login, secure Android token storage, offline sync queue, conflict handling and end-to-end tests are required before employees can use the shared workspace. The backend is deployable but has not been deployed to a live Okean host.
+- Первый backend и кабинет руководителя добавлены в feature branch.
+- Код адаптирован под MySQL/Passenger для обычного виртуального хостинга Beget.
+- CI дополнен проверкой реальной MySQL 8 миграции и соединения.
+- Android-приложение пока остаётся локальным журналом: мобильный вход и синхронизация с API ещё не реализованы.
+- Сервер ещё не развернут на живом аккаунте Beget.
+- Перед реальными сотрудниками обязательны staging, интеграционные тесты, проверка ролей/изоляции, резервного копирования и восстановления.
 
-See [HR platform roadmap](docs/HR-PLATFORM-ROADMAP.md) for the next implementation gates.
+Следующие этапы — [HR platform roadmap](docs/HR-PLATFORM-ROADMAP.md).
