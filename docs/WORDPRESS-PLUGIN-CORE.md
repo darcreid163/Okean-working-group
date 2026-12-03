@@ -70,7 +70,7 @@ Implemented in this foundation:
 - first non-sensitive health endpoint;
 - initial owned-table schema;
 - non-destructive lifecycle behavior;
-- database-free module registry test.
+- database-free module registry, table-prefix and plugin bootstrap/health route tests;\n- WordPress + MySQL integration assertions for schema creation, REST route, no WordPress employee account seeding and deactivation preservation.
 
 Not implemented:
 - workforce login, invitations, password reset, sessions, refresh-token rotation/revocation;
