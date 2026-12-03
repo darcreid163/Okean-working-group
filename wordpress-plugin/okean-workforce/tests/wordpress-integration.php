@@ -271,6 +271,24 @@ $session_one = \Okean\Workforce\Security\SessionService::issue(
 	$provisioned['user_id'],
 	'CI Android'
 );
+$stored_session_one = $wpdb->get_row(
+	$wpdb->prepare( "SELECT access_token_hash, refresh_token_hash, token_version FROM {$wpdb->prefix}owf_sessions WHERE id = %s", $session_one['session_id'] ),
+	ARRAY_A
+);
+$initial_token_count = (int) $wpdb->get_var(
+	$wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->prefix}owf_session_tokens WHERE session_id = %s", $session_one['session_id'] )
+);
+if (
+	! is_array( $stored_session_one )
+	|| ! \Okean\Workforce\Security\Token::matches( $session_one['access_token'], $stored_session_one['access_token_hash'] )
+	|| ! \Okean\Workforce\Security\Token::matches( $session_one['refresh_token'], $stored_session_one['refresh_token_hash'] )
+	|| $session_one['access_token'] === $stored_session_one['access_token_hash']
+	|| $session_one['refresh_token'] === $stored_session_one['refresh_token_hash']
+	|| 2 !== $initial_token_count
+) {
+	WP_CLI::error( 'Session creation must persist only token hashes and register both token types.' );
+}
+
 $principal_one = \Okean\Workforce\Security\SessionService::authenticate( $session_one['access_token'] );
 if (
 	(int) $provisioned['organization_id'] !== $principal_one['organization_id']
