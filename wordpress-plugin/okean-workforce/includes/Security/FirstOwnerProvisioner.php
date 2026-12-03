@@ -63,6 +63,7 @@ final class FirstOwnerProvisioner {
 		$token     = Token::issue();
 		$random_pw = bin2hex( random_bytes( 32 ) );
 		$password  = PasswordHasher::hash( $random_pw );
+		unset( $random_pw );
 
 		if ( false === $wpdb->query( 'START TRANSACTION' ) ) {
 			throw new RuntimeException( 'Workspace provisioning is temporarily unavailable.' );
@@ -128,6 +129,31 @@ final class FirstOwnerProvisioner {
 				throw new RuntimeException( 'Workspace provisioning could not create the OWNER invitation.' );
 			}
 			$invitation_id = (int) $wpdb->insert_id;
+
+			$audit_inserted = $wpdb->insert(
+				$tables['audit_events'],
+				array(
+					'organization_id' => $organization_id,
+					'actor_user_id'   => null,
+					'event_key'       => 'organization.owner_invited',
+					'subject_type'    => 'user',
+					'subject_id'      => $user_id,
+					'ip_hash'         => '',
+					'user_agent_hash' => '',
+					'metadata_json'   => wp_json_encode(
+						array(
+							'role'          => 'owner',
+							'invitation_id' => $invitation_id,
+						)
+					),
+					'created_at'      => $now,
+				),
+				array( '%d', '%d', '%s', '%s', '%d', '%s', '%s', '%s', '%s' )
+			);
+
+			if ( 1 !== $audit_inserted ) {
+				throw new RuntimeException( 'Workspace provisioning could not record its audit event.' );
+			}
 
 			if ( false === $wpdb->query( 'COMMIT' ) ) {
 				throw new RuntimeException( 'Workspace provisioning could not be committed.' );
