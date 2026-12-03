@@ -185,6 +185,39 @@ if ( ! is_array( $audit_row ) || 'organization.owner_invited' !== $audit_row['ev
 	WP_CLI::error( 'First-owner provisioning did not record its audit event.' );
 }
 
+// Expired invitations must fail without changing the invited identity.
+$expired_at = gmdate( 'Y-m-d H:i:s', time() - 60 );
+$wpdb->update(
+	$wpdb->prefix . 'owf_invitations',
+	array( 'expires_at' => $expired_at ),
+	array( 'id' => $provisioned['invitation_id'] ),
+	array( '%s' ),
+	array( '%d' )
+);
+$expired_rejected = false;
+try {
+	\Okean\Workforce\Security\InvitationAcceptor::accept(
+		$provisioned['invitation_token'],
+		'CI-Owner-Initial-Password-2026!'
+	);
+} catch ( RuntimeException $exception ) {
+	$expired_rejected = true;
+}
+$still_pending = $wpdb->get_row(
+	$wpdb->prepare( "SELECT status FROM {$wpdb->prefix}owf_users WHERE id = %d", $provisioned['user_id'] ),
+	ARRAY_A
+);
+if ( ! $expired_rejected || ! is_array( $still_pending ) || 'invited' !== $still_pending['status'] ) {
+	WP_CLI::error( 'Expired invitation must be rejected without activating the owner.' );
+}
+$wpdb->update(
+	$wpdb->prefix . 'owf_invitations',
+	array( 'expires_at' => gmdate( 'Y-m-d H:i:s', time() + HOUR_IN_SECONDS ) ),
+	array( 'id' => $provisioned['invitation_id'] ),
+	array( '%s' ),
+	array( '%d' )
+);
+
 // Accept the invitation exactly once and activate the Workforce identity.
 $initial_password = 'CI-Owner-Initial-Password-2026!';
 $accepted         = \Okean\Workforce\Security\InvitationAcceptor::accept( $provisioned['invitation_token'], $initial_password );
