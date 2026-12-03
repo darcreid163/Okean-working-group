@@ -6,6 +6,7 @@
  */
 
 define( 'ABSPATH', __DIR__ . '/wordpress-stubs/' );
+define( 'HOUR_IN_SECONDS', 3600 );
 
 $GLOBALS['owf_hooks']  = array();
 $GLOBALS['owf_routes'] = array();
@@ -21,7 +22,20 @@ function register_activation_hook( string $file, callable $callback ): void {
 	unset( $file, $callback );
 }
 function register_deactivation_hook( string $file, callable $callback ): void {
-	unset( $file, $callback );
+	unset( $file );
+	$GLOBALS['owf_deactivation_callback'] = $callback;
+}
+function wp_next_scheduled( string $hook ) {
+	unset( $hook );
+	return false;
+}
+function wp_schedule_event( int $timestamp, string $recurrence, string $hook ): bool {
+	$GLOBALS['owf_scheduled'][] = array( $timestamp, $recurrence, $hook );
+	return true;
+}
+function wp_clear_scheduled_hook( string $hook ): int {
+	$GLOBALS['owf_cleared_hooks'][] = $hook;
+	return 1;
 }
 function add_action( string $hook, callable $callback, int $priority = 10 ): void {
 	$GLOBALS['owf_hooks'][ $hook ][ $priority ][] = $callback;
@@ -65,6 +79,23 @@ foreach ( $GLOBALS['owf_hooks']['plugins_loaded'][20] ?? array() as $callback ) 
 }
 foreach ( $GLOBALS['owf_hooks']['rest_api_init'][10] ?? array() as $callback ) {
 	$callback();
+}
+foreach ( $GLOBALS['owf_hooks']['init'][10] ?? array() as $callback ) {
+	$callback();
+}
+
+if ( 1 !== count( $GLOBALS['owf_scheduled'] ?? array() ) || 'daily' !== $GLOBALS['owf_scheduled'][0][1] || 'owf_cleanup_auth_attempts' !== $GLOBALS['owf_scheduled'][0][2] ) {
+	fwrite( STDERR, "FAIL: rate-limit maintenance must schedule one daily cleanup event.\\n" );
+	exit( 1 );
+}
+if ( ! isset( $GLOBALS['owf_deactivation_callback'] ) ) {
+	fwrite( STDERR, "FAIL: plugin deactivation callback must be registered.\\n" );
+	exit( 1 );
+}
+call_user_func( $GLOBALS['owf_deactivation_callback'] );
+if ( array( 'owf_cleanup_auth_attempts' ) !== ( $GLOBALS['owf_cleared_hooks'] ?? array() ) ) {
+	fwrite( STDERR, "FAIL: deactivation must clear the rate-limit cleanup event.\\n" );
+	exit( 1 );
 }
 
 if ( 1 !== count( $GLOBALS['owf_routes'] ) ) {
