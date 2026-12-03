@@ -1,0 +1,38 @@
+name: WordPress plugin checks
+
+on:
+  push:
+    branches: [feature/wordpress-workforce-core]
+    paths:
+      - "wordpress-plugin/**"
+      - "docs/WORDPRESS-PLUGIN-CORE.md"
+      - ".github/workflows/wordpress-plugin.yml"
+  pull_request:
+    paths:
+      - "wordpress-plugin/**"
+      - "docs/WORDPRESS-PLUGIN-CORE.md"
+      - ".github/workflows/wordpress-plugin.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  php-checks:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        php: ["8.1", "8.3"]
+    steps:
+      - uses: actions/checkout@v5
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+      - name: PHP syntax checks
+        run: |
+          find wordpress-plugin/okean-workforce -name "*.php" -print0 | xargs -0 -n1 php -l
+      - name: Module registry contract test
+        working-directory: wordpress-plugin/okean-workforce
+        run: php tests/run.php
