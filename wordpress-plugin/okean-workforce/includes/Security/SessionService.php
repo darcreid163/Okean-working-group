@@ -400,6 +400,22 @@ final class SessionService {
 		self::assert_transactional_tables( $tables );
 		self::begin();
 		try {
+			// Lock sessions before the user row. Refresh follows the same
+			// session -> user lock order, avoiding a logout-all/refresh inversion.
+			$locked_sessions = $wpdb->get_results(
+				$wpdb->prepare(
+					"SELECT id FROM {$tables['sessions']}
+					WHERE organization_id = %d AND user_id = %d AND revoked_at IS NULL
+					ORDER BY id FOR UPDATE",
+					$organization_id,
+					$user_id
+				),
+				ARRAY_A
+			);
+			if ( ! is_array( $locked_sessions ) ) {
+				throw new RuntimeException( 'Unable to revoke sessions.' );
+			}
+
 			$user = $wpdb->get_row(
 				$wpdb->prepare(
 					"SELECT id, token_version FROM {$tables['users']} WHERE id = %d AND organization_id = %d LIMIT 1 FOR UPDATE",
