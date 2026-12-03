@@ -1,6 +1,6 @@
 # Okean Workforce — authentication and security design
 
-Status: security design baseline. Schema version 3 provides authentication storage. Opaque-token, password-hashing and keyed rate-limit identifier primitives are implemented and covered by unit tests. The atomic database-backed rate limiter, transactional first-OWNER provisioning primitive, transactional one-time invitation acceptance and internal session lifecycle service are implemented. Integration assertions now cover invitation and session lifecycle behavior. Provisioning, invitation acceptance and session operations are not wired to public/admin/CLI/REST entry points; invitation delivery, login and other authentication endpoints are not implemented.
+Status: schema v3, password/token primitives, atomic rate limiter, first-OWNER provisioning, invitation acceptance and session lifecycle service are implemented. `AuthModule` now exposes organization-scoped login, refresh, logout, logout-all and current-profile REST routes. Login/refresh use database-backed keyed rate limits; protected routes derive tenant identity only from the validated bearer token. WordPress/MySQL integration assertions cover the REST authentication lifecycle, but current-head CI has not yet been confirmed successful. Initial invitation acceptance/session issuance and protected operator provisioning remain unexposed.
 
 ## 1. Security objectives
 
@@ -30,7 +30,7 @@ Normalize email consistently (trim and lowercase) before storage and lookup. Val
 
 ## 3. Password handling
 
-Implemented primitive: `Okean\\Workforce\\Security\\PasswordHasher` uses Argon2id when supported by PHP and otherwise `PASSWORD_DEFAULT`. It rejects passwords shorter than 12 bytes and enforces a byte limit (1024 for Argon2id, 72 for the bcrypt fallback) so input is never silently truncated. `verify()` and `needs_rehash()` wrap PHP's password APIs. This primitive is not yet wired to login or account lifecycle endpoints.
+Implemented primitive: `Okean\\Workforce\\Security\\PasswordHasher` uses Argon2id when supported by PHP and otherwise `PASSWORD_DEFAULT`. It rejects passwords shorter than 12 bytes and enforces a byte limit (1024 for Argon2id, 72 for the bcrypt fallback) so input is never silently truncated. `verify()` and `needs_rehash()` wrap PHP's password APIs. The login endpoint verifies the password and rehashes it after successful authentication when the runtime's preferred algorithm has changed.
 
 - Use PHP password_hash() with Argon2id when supported by the PHP runtime; otherwise use PASSWORD_DEFAULT. The implemented helper enforces a maximum input size to avoid silent bcrypt truncation.
 - Verify with password_verify(); rehash with password_needs_rehash() after successful authentication when needed.
@@ -42,7 +42,7 @@ Implemented primitive: `Okean\\Workforce\\Security\\PasswordHasher` uses Argon2i
 
 ## 4. Sessions and token lifecycle
 
-Implemented services: `Okean\\Workforce\\Security\\Token` issues 256-bit random opaque values and returns a SHA-256 hash for persistence. `Okean\\Workforce\\Security\\SessionService` creates sessions with 15-minute access tokens, 30-day refresh idle expiry and 90-day absolute session lifetime; stores only token hashes; validates access tokens against the active organization, user and token_version; rotates access and refresh tokens transactionally; retains consumed refresh-token hashes through the absolute session expiry; detects consumed refresh-token reuse and revokes the whole session family; supports current-session logout and logout-all with token_version increment. Raw tokens are returned only to the caller once and are never logged. The service is internal only; no auth REST endpoint or invitation-to-session integration exists yet.
+Implemented services: `Okean\\Workforce\\Security\\Token` issues 256-bit random opaque values and returns a SHA-256 hash for persistence. `Okean\\Workforce\\Security\\SessionService` creates sessions with 15-minute access tokens, 30-day refresh idle expiry and 90-day absolute session lifetime; stores only token hashes; validates access tokens against the active organization, user and token_version; rotates access and refresh tokens transactionally; retains consumed refresh-token hashes through the absolute session expiry; detects consumed refresh-token reuse and revokes the whole session family; supports current-session logout and logout-all with token_version increment. Raw tokens are returned only to the caller once and are never logged. `Modules/Security/AuthModule.php` now exposes the session lifecycle through REST routes; the invitation acceptance service is not yet exposed or coupled to initial session issuance.
 
 Use opaque random credentials generated with a cryptographically secure random source (at least 32 random bytes per token). Store only SHA-256 hashes of tokens in the database; compare hashes using constant-time comparison where applicable. Keep consumed refresh-token hashes in the session ledger until the session's absolute expiry, even after their idle expiry, so replay detection remains possible for the entire family lifetime.
 
@@ -79,7 +79,7 @@ Implemented internal primitives:
 - `Okean\\Workforce\\Security\\FirstOwnerProvisioner::create()` creates an organization, a Workforce OWNER in `invited` state, a one-time invitation hash (48-hour expiry), and an audit event in one database transaction. It creates no WordPress user and stores no raw invitation token.
 - `Okean\\Workforce\\Security\\InvitationAcceptor::accept()` locks and validates a pending invitation, sets the initial password hash, activates the invited Workforce identity, consumes the token, retires other pending invitations for that identity and records an audit event in one transaction. A consumed token cannot be replayed.
 
-The provisioning and acceptance primitives are internal only. Provisioning and acceptance are deliberately not exposed through REST, wp-admin or WP-CLI until a protected operator entry point, secure mail delivery and integration with initial session issuance are ready. The session lifecycle service is also internal and has no public REST route. Integration assertions cover pending state, token-hash match, activation, password verification, consumed state, replay rejection, audit records and duplicate-slug rejection.
+The provisioning primitive remains internal only. Invitation acceptance is also internal and is not exposed until secure invitation delivery and initial session issuance can be completed safely. The authentication/session lifecycle is exposed through `AuthModule`. Integration assertions cover pending state, token-hash match, activation, password verification, consumed state, replay rejection, audit records, duplicate-slug rejection and the REST login/refresh/logout/logout-all/me flow.
 
 Initial provisioning is a deliberate administrator action on the WordPress site:
 - Require an authenticated WordPress administrator with manage_options capability and a valid nonce, or provide an equivalent WP-CLI command restricted to trusted server operators.
@@ -98,22 +98,22 @@ The provisioning action must be idempotency-protected to prevent accidental dupl
 Base namespace: /wp-json/okean-workforce/v1/
 
 Public, rate-limited:
-- POST /auth/login
-- POST /auth/refresh (session service exists; route not registered)
+- POST /auth/login (implemented; organization slug + email + password; generic failures and keyed throttling)
+- POST /auth/refresh (implemented; rotates tokens and throttles per IP/token)
 - POST /auth/invitations/accept (not yet registered; internal acceptance service only)
 - POST /auth/password/forgot
 - POST /auth/password/reset
 - GET /health (existing minimal endpoint)
 
 Authenticated:
-- POST /auth/logout (session service exists; route not registered)
-- POST /auth/logout-all (session service exists; route not registered)
-- GET /auth/me
+- POST /auth/logout (implemented; current bearer session)
+- POST /auth/logout-all (implemented; all sessions for the authenticated identity)
+- GET /auth/me (implemented; server-derived user and organization profile)
 - POST /auth/password/change
 
 All authenticated endpoints derive organization_id and user_id from the validated session, never from client-supplied body or query parameters. Authorization checks organization status, user status, token_version, session revocation and the required permission on every request.
 
-Use a consistent error envelope with stable machine-readable codes and safe human-readable messages. Never return SQL errors, stack traces, token hashes, password hashes, or internal identifiers that are not needed by the client.
+Authentication endpoints use stable machine-readable error codes and safe human-readable messages. Login failures intentionally share one response across unknown organization, unknown email, wrong password and inactive identities. Never return SQL errors, stack traces, token hashes, password hashes, or internal identifiers that are not needed by the client.
 
 ## 7. Tenant isolation and authorization
 
@@ -127,7 +127,7 @@ Use a consistent error envelope with stable machine-readable codes and safe huma
 
 ## 8. Rate limiting and abuse controls
 
-Rate-limit login, refresh, invitation acceptance, forgot-password and reset-password endpoints. Combine per-IP and per-account/workspace buckets using keyed hashes rather than storing raw IP/email in rate-limit records. Use atomic database updates or a reliable shared cache implementation; do not assume per-process memory is sufficient on a multi-worker host.
+Implemented: login is throttled by keyed per-IP and per-organization/email buckets; refresh is throttled by keyed per-IP and per-token buckets. Future invitation acceptance, forgot-password and reset-password endpoints must receive equivalent throttling before exposure. Combine per-IP and per-account/workspace buckets using keyed hashes rather than storing raw IP/email in rate-limit records. Use atomic database updates or a reliable shared cache implementation; do not assume per-process memory is sufficient on a multi-worker host.
 
 Implemented primitive: `Okean\\Workforce\\Security\\RateLimitKey::derive()` creates a scope-separated HMAC-SHA-256 bucket identifier using the WordPress `auth` salt. It normalizes input, rejects invalid scopes/empty or oversized identifiers, and fails closed if the WordPress salt is unavailable. The raw IP/email is not returned or persisted by this helper. The database-backed atomic counter/window/expiry service and endpoint integration remain outstanding.
 
