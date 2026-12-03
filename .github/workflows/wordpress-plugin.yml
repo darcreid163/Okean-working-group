@@ -65,7 +65,7 @@ jobs:
           --health-timeout=5s
           --health-retries=15
     env:
-      WP_PATH: ${{ runner.temp }}/wordpress
+      WP_PATH: ${{ github.workspace }}/.wordpress-ci
     steps:
       - uses: actions/checkout@v5
       - name: Set up PHP
