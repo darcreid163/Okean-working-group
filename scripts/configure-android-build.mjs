@@ -1,0 +1,30 @@
+import { readFile, writeFile } from "node:fs/promises";
+import { version } from "../package.json" with { type: "json" };
+
+const path = "android/app/build.gradle";
+let gradle = await readFile(path, "utf8");
+const versionCode = Number(process.env.ANDROID_VERSION_CODE || process.env.GITHUB_RUN_NUMBER || 1);
+if (!Number.isSafeInteger(versionCode) || versionCode < 1) throw new Error("ANDROID_VERSION_CODE must be a positive integer");
+gradle = gradle.replace(/versionCode\\s+\\d+/, `versionCode ${versionCode}`);
+gradle = gradle.replace(/versionName\\s+["'][^"']+["']/, `versionName "${version}"`);
+
+const hasSigning = ["ANDROID_KEYSTORE_PATH", "ANDROID_KEYSTORE_PASSWORD", "ANDROID_KEY_ALIAS", "ANDROID_KEY_PASSWORD"]
+  .every(key => Boolean(process.env[key]));
+if (hasSigning) {
+  const signing = `
+    signingConfigs {
+        release {
+            storeFile file(System.getenv("ANDROID_KEYSTORE_PATH"))
+            storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            keyAlias System.getenv("ANDROID_KEY_ALIAS")
+            keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+        }
+    }
+`;
+  if (!gradle.includes("signingConfigs {")) gradle = gradle.replace(/android\\s*\\{/, match => match + signing);
+  if (!gradle.includes("signingConfig signingConfigs.release")) {
+    gradle = gradle.replace(/release\\s*\\{/, match => match + "\\n            signingConfig signingConfigs.release");
+  }
+}
+await writeFile(path, gradle);
+console.log(`Android Gradle configured (versionCode=${versionCode}, signedRelease=${hasSigning})`);
