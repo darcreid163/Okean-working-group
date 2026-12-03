@@ -1,0 +1,15 @@
+import { readFile } from "node:fs/promises";
+import assert from "node:assert/strict";
+const html = await readFile("index.html", "utf8");
+assert.match(html, /<html lang="ru">/);
+assert.match(html, /id="v-home"/);
+assert.match(html, /id="v-shifts"/);
+assert.match(html, /id="v-plan"/);
+assert.match(html, /id="v-goals"/);
+assert.match(html, /id="v-stats"/);
+assert.match(html, /return sanitizeImport\(data\)/);
+assert.doesNotMatch(html, /Разгрузка фуры, рынок/);
+const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+assert.ok(scripts.length > 0, "No inline application script found");
+for (const [, source] of scripts) new Function(source);
+console.log(`Web source checks passed: ${scripts.length} inline scripts parsed.`);
