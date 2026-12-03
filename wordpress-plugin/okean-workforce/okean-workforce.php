@@ -41,8 +41,8 @@ register_deactivation_hook(
 	}
 );
 
-add_action( 'admin_init', array( \\Okean\\Workforce\\Database\\Schema::class, 'maybe_upgrade' ), 1 );
-add_action( 'rest_api_init', array( \\Okean\\Workforce\\Database\\Schema::class, 'maybe_upgrade' ), 1 );
+add_action( 'admin_init', array( \Okean\Workforce\Database\Schema::class, 'maybe_upgrade' ), 1 );
+add_action( 'rest_api_init', array( \Okean\Workforce\Database\Schema::class, 'maybe_upgrade' ), 1 );
 
 add_action(
 	'plugins_loaded',
