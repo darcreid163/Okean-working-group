@@ -120,6 +120,32 @@ if ( ! $after_block_expiry['allowed'] || 1 !== $after_block_expiry['attempts'] )
 	WP_CLI::error( 'Expired rate-limit blocks must start a fresh attempt window.' );
 }
 
+// Verify cleanup removes expired authentication buckets only.
+$expired_bucket = \Okean\Workforce\Security\RateLimitKey::derive( 'ci-cleanup', 'expired-' . wp_generate_uuid4() );
+$expired_time   = gmdate( 'Y-m-d H:i:s', time() - HOUR_IN_SECONDS );
+$inserted_expired = $wpdb->insert(
+	$rate_limit_table,
+	array(
+		'bucket_hash'       => $expired_bucket,
+		'window_started_at' => $expired_time,
+		'attempt_count'     => 4,
+		'blocked_until'     => null,
+		'expires_at'        => $expired_time,
+		'updated_at'        => $expired_time,
+	),
+	array( '%s', '%s', '%d', '%s', '%s', '%s' )
+);
+if ( 1 !== $inserted_expired ) {
+	WP_CLI::error( 'Could not create expired rate-limit cleanup fixture.' );
+}
+$cleaned = \Okean\Workforce\Security\RateLimiter::cleanup_expired( 10 );
+$expired_remaining = $wpdb->get_var(
+	$wpdb->prepare( "SELECT bucket_hash FROM {$rate_limit_table} WHERE bucket_hash = %s", $expired_bucket )
+);
+if ( $cleaned < 1 || null !== $expired_remaining ) {
+	WP_CLI::error( 'Expired rate-limit bucket was not removed by bounded cleanup.' );
+}
+
 // Exercise the internal first-OWNER provisioning transaction without sending credentials.
 $organization_slug = 'ci-' . strtolower( str_replace( '-', '', wp_generate_uuid4() ) );
 $provisioned       = \Okean\Workforce\Security\FirstOwnerProvisioner::create(
