@@ -265,6 +265,73 @@ if ( ! $replay_rejected ) {
 	WP_CLI::error( 'A consumed invitation token must not be accepted a second time.' );
 }
 
+// Exercise session issue, access validation, refresh rotation and replay-family revocation.
+$session_one = \Okean\Workforce\Security\SessionService::issue(
+	$provisioned['organization_id'],
+	$provisioned['user_id'],
+	'CI Android'
+);
+$principal_one = \Okean\Workforce\Security\SessionService::authenticate( $session_one['access_token'] );
+if (
+	(int) $provisioned['organization_id'] !== $principal_one['organization_id']
+	|| (int) $provisioned['user_id'] !== $principal_one['user_id']
+	|| $session_one['session_id'] !== $principal_one['session_id']
+) {
+	WP_CLI::error( 'Session access validation returned an incorrect principal.' );
+}
+
+$rotated_session = \Okean\Workforce\Security\SessionService::refresh( $session_one['refresh_token'] );
+$old_access_rejected = false;
+try {
+	\Okean\Workforce\Security\SessionService::authenticate( $session_one['access_token'] );
+} catch ( RuntimeException $exception ) {
+	$old_access_rejected = true;
+}
+if ( ! $old_access_rejected ) {
+	WP_CLI::error( 'Refresh rotation must invalidate the previous access token.' );
+}
+\Okean\Workforce\Security\SessionService::authenticate( $rotated_session['access_token'] );
+
+$refresh_replay_rejected = false;
+try {
+	\Okean\Workforce\Security\SessionService::refresh( $session_one['refresh_token'] );
+} catch ( RuntimeException $exception ) {
+	$refresh_replay_rejected = true;
+}
+$rotated_access_after_replay_rejected = false;
+try {
+	\Okean\Workforce\Security\SessionService::authenticate( $rotated_session['access_token'] );
+} catch ( RuntimeException $exception ) {
+	$rotated_access_after_replay_rejected = true;
+}
+if ( ! $refresh_replay_rejected || ! $rotated_access_after_replay_rejected ) {
+	WP_CLI::error( 'Refresh-token replay must revoke the entire token family.' );
+}
+
+$session_two = \Okean\Workforce\Security\SessionService::issue( $provisioned['organization_id'], $provisioned['user_id'], 'CI logout device' );
+$session_three = \Okean\Workforce\Security\SessionService::issue( $provisioned['organization_id'], $provisioned['user_id'], 'CI second device' );
+\Okean\Workforce\Security\SessionService::logout( $session_two['access_token'] );
+$logout_rejected = false;
+try {
+	\Okean\Workforce\Security\SessionService::authenticate( $session_two['access_token'] );
+} catch ( RuntimeException $exception ) {
+	$logout_rejected = true;
+}
+if ( ! $logout_rejected ) {
+	WP_CLI::error( 'Logout must revoke the current session.' );
+}
+\Okean\Workforce\Security\SessionService::authenticate( $session_three['access_token'] );
+\Okean\Workforce\Security\SessionService::logout_all( $provisioned['organization_id'], $provisioned['user_id'] );
+$logout_all_rejected = false;
+try {
+	\Okean\Workforce\Security\SessionService::authenticate( $session_three['access_token'] );
+} catch ( RuntimeException $exception ) {
+	$logout_all_rejected = true;
+}
+if ( ! $logout_all_rejected ) {
+	WP_CLI::error( 'Logout-all must revoke every session for the Workforce identity.' );
+}
+
 // A duplicate workspace slug must roll back without creating orphaned rows.
 $duplicate_rejected = false;
 try {
@@ -291,6 +358,13 @@ if ( 1 !== $workspace_count ) {
 $wpdb->delete( $wpdb->prefix . 'owf_invitations', array( 'id' => $provisioned['invitation_id'] ), array( '%d' ) );
 $wpdb->delete( $wpdb->prefix . 'owf_audit_events', array( 'organization_id' => $provisioned['organization_id'], 'subject_id' => $provisioned['user_id'], 'event_key' => 'organization.owner_invited' ), array( '%d', '%d', '%s' ) );
 $wpdb->delete( $wpdb->prefix . 'owf_audit_events', array( 'organization_id' => $provisioned['organization_id'], 'subject_id' => $provisioned['user_id'], 'event_key' => 'organization.invitation_accepted' ), array( '%d', '%d', '%s' ) );
+$wpdb->delete( $wpdb->prefix . 'owf_audit_events', array( 'organization_id' => $provisioned['organization_id'], 'actor_user_id' => $provisioned['user_id'] ), array( '%d', '%d' ) );
+$wpdb->delete( $wpdb->prefix . 'owf_session_tokens', array( 'session_id' => $session_one['session_id'] ), array( '%s' ) );
+$wpdb->delete( $wpdb->prefix . 'owf_session_tokens', array( 'session_id' => $session_two['session_id'] ), array( '%s' ) );
+$wpdb->delete( $wpdb->prefix . 'owf_session_tokens', array( 'session_id' => $session_three['session_id'] ), array( '%s' ) );
+$wpdb->delete( $wpdb->prefix . 'owf_sessions', array( 'id' => $session_one['session_id'] ), array( '%s' ) );
+$wpdb->delete( $wpdb->prefix . 'owf_sessions', array( 'id' => $session_two['session_id'] ), array( '%s' ) );
+$wpdb->delete( $wpdb->prefix . 'owf_sessions', array( 'id' => $session_three['session_id'] ), array( '%s' ) );
 $wpdb->delete( $wpdb->prefix . 'owf_users', array( 'id' => $provisioned['user_id'] ), array( '%d' ) );
 $wpdb->delete( $wpdb->prefix . 'owf_organizations', array( 'id' => $provisioned['organization_id'] ), array( '%d' ) );
 
