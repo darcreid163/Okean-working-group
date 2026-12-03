@@ -33,6 +33,9 @@ jobs:
       - name: PHP syntax checks
         run: |
           find wordpress-plugin/okean-workforce -name "*.php" -print0 | xargs -0 -n1 php -l
-      - name: Module registry contract test
+      - name: Module registry and schema naming tests
         working-directory: wordpress-plugin/okean-workforce
         run: php tests/run.php
+      - name: Plugin bootstrap and health route test
+        working-directory: wordpress-plugin/okean-workforce
+        run: php tests/bootstrap.php
