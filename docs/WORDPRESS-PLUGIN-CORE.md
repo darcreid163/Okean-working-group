@@ -27,6 +27,7 @@ The directory is a standard installable WordPress plugin. It can later be packag
 - `Database/Schema.php`: versioned schema installation using WordPress dbDelta.
 - `Modules/System/HealthModule.php`: minimal public health endpoint.
 - `Modules/Security/RateLimitMaintenanceModule.php`: daily bounded cleanup of expired authentication rate-limit buckets; its scheduled event is cleared on deactivation.
+- `Modules/Security/AuthModule.php`: organization-scoped REST login, refresh rotation, current-session logout, logout-all and current-profile endpoints; login and refresh are rate-limited.
 - `Security/InvitationAcceptor.php`: transactional one-time invitation acceptance and activation of the invited Workforce identity.
 - `Security/SessionService.php`: opaque-token session issue/validation, refresh rotation, consumed-refresh replay detection with family revocation, logout and logout-all.
 - `uninstall.php`: deliberately retains data.
@@ -61,6 +62,9 @@ No organization, owner, employee, or password is seeded during activation. The a
 
 - Namespace: `okean-workforce/v1`.
 - Health: `GET /wp-json/okean-workforce/v1/health`.
+- Public authentication: `POST /auth/login` (organization slug + email + password) and `POST /auth/refresh`.
+- Bearer-authenticated: `POST /auth/logout`, `POST /auth/logout-all`, `GET /auth/me`.
+- Login and refresh apply keyed per-IP/per-identity or per-token rate limits. Protected routes derive tenant identity only from a validated opaque access token.
 - Health response contains only service status, product name and API/plugin versions. It does not expose database, PHP, WordPress, host or configuration details.
 
 ## Data safety
@@ -92,13 +96,13 @@ Implemented:
 - password hashing/verification with Argon2id where available and explicit input-length bounds to prevent silent bcrypt truncation;
 - version-gated schema upgrades on admin/REST initialization, protected by a short-lived atomic option lock; ordinary public front-end page views do not run dbDelta;
 - non-destructive lifecycle behavior;
-- database-free module registry, schema-version/table-prefix, plugin bootstrap/health route and token/password/rate-limit primitive tests;
-- WordPress + MySQL integration assertions for all nine Workforce tables, v1-to-v3 additive upgrade, REST route, no WordPress employee account seeding, deactivation preservation, rate-limit threshold/block-expiry/cleanup behavior, first-OWNER provisioning, one-time invitation acceptance and session issue/validation/rotation/replay/logout/logout-all behavior.
+- database-free module registry, schema-version/table-prefix, plugin bootstrap/health/auth route registration and token/password/rate-limit primitive tests;
+- WordPress + MySQL integration assertions for all nine Workforce tables, v1-to-v3 additive upgrade, REST route registration, no WordPress employee account seeding, deactivation preservation, rate-limit threshold/block-expiry/cleanup behavior, first-OWNER provisioning, one-time invitation acceptance, session issue/validation/rotation/replay/logout/logout-all behavior and REST login/refresh/logout/logout-all/me flows.
 
 Not implemented:
-- login credential validation and authentication REST endpoints;
 - administrator-protected entry point and secure invitation delivery for first organization/OWNER provisioning;
-- login, refresh, logout, logout-all and password reset REST endpoints;
+- public invitation acceptance endpoint with atomic initial-session issuance;
+- password reset/change endpoints and corresponding session revocation workflow;
 - session authentication middleware and centralized permissions;
 - tenant-scoped repositories and two-organization isolation tests;
 - employee/departments management endpoints;
@@ -109,11 +113,10 @@ Not implemented:
 
 ## Next engineering gate
 
-1. Obtain a successful current-head WordPress + MySQL integration CI run. The latest observed workflow runs currently report failure without exposing job details; do not treat CI as passed.
-2. Confirm the new v1-to-v3 schema-upgrade and MySQL rate-limit integration tests on a successful CI run.
-3. Implement administrator-protected organization/first-OWNER invitation provisioning.
-4. Implement login and authentication endpoints, connect invitation acceptance to initial session issuance, and test password/session expiry and revocation.
+1. Obtain a successful current-head WordPress + MySQL integration CI run. The connected GitHub API has not returned workflow-run/job details for recent commits; do not treat CI as passed.
+2. Confirm the v1-to-v3 schema-upgrade, MySQL rate-limit and new REST authentication integration tests on a successful CI run.
+3. Implement administrator-protected organization/first-OWNER invitation provisioning, secure invitation delivery and invitation acceptance with initial-session issuance.
+4. Implement password reset/change and account/session revocation workflows.
 5. Implement centralized permission checks and two-tenant isolation fixtures before business endpoints.
-6. Wire rate limiting into login, refresh, invitation and password-reset endpoints; add bounded cleanup for expired buckets.
-7. Complete Android Keystore token storage and manager-cabinet cookie/CSRF handling before enabling client sign-in.
-8. Pass staging acceptance on a disposable environment.
+6. Complete Android Keystore token storage and manager-cabinet cookie/CSRF handling before enabling client sign-in.
+7. Pass staging acceptance on a disposable environment.
