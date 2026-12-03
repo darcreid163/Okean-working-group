@@ -120,4 +120,68 @@ if ( ! $after_block_expiry['allowed'] || 1 !== $after_block_expiry['attempts'] )
 	WP_CLI::error( 'Expired rate-limit blocks must start a fresh attempt window.' );
 }
 
-WP_CLI::success( 'Workforce schema, v1-to-v3 upgrade, REST health route, no-user-seeding and database rate-limit integration checks passed.' );
+// Exercise the internal first-OWNER provisioning transaction without sending credentials.
+$organization_slug = 'ci-' . strtolower( str_replace( '-', '', wp_generate_uuid4() ) );
+$provisioned       = \Okean\Workforce\Security\FirstOwnerProvisioner::create(
+	$organization_slug,
+	'CI Workforce Workspace',
+	'owner-' . strtolower( str_replace( '-', '', wp_generate_uuid4() ) ) . '@example.invalid',
+	'CI Owner'
+);
+
+$organization_row = $wpdb->get_row(
+	$wpdb->prepare( "SELECT id, status FROM {$wpdb->prefix}owf_organizations WHERE id = %d", $provisioned['organization_id'] ),
+	ARRAY_A
+);
+$owner_row = $wpdb->get_row(
+	$wpdb->prepare( "SELECT id, role, status, password_hash FROM {$wpdb->prefix}owf_users WHERE id = %d AND organization_id = %d", $provisioned['user_id'], $provisioned['organization_id'] ),
+	ARRAY_A
+);
+$invitation_row = $wpdb->get_row(
+	$wpdb->prepare( "SELECT token_hash, role, consumed_at, revoked_at FROM {$wpdb->prefix}owf_invitations WHERE id = %d AND organization_id = %d", $provisioned['invitation_id'], $provisioned['organization_id'] ),
+	ARRAY_A
+);
+
+if ( ! is_array( $organization_row ) || 'active' !== $organization_row['status'] ) {
+	WP_CLI::error( 'First-owner provisioning did not create an active organization.' );
+}
+if ( ! is_array( $owner_row ) || 'owner' !== $owner_row['role'] || 'invited' !== $owner_row['status'] || '' === $owner_row['password_hash'] ) {
+	WP_CLI::error( 'First-owner provisioning did not create a password-pending OWNER identity.' );
+}
+if ( ! is_array( $invitation_row ) || 'owner' !== $invitation_row['role'] || ! \Okean\Workforce\Security\Token::matches( $provisioned['invitation_token'], $invitation_row['token_hash'] ) || null !== $invitation_row['consumed_at'] || null !== $invitation_row['revoked_at'] ) {
+	WP_CLI::error( 'First-owner invitation token was not stored as a pending hash.' );
+}
+
+// A duplicate workspace slug must roll back without creating orphaned rows.
+$duplicate_rejected = false;
+try {
+	\Okean\Workforce\Security\FirstOwnerProvisioner::create(
+		$organization_slug,
+		'Duplicate CI Workspace',
+		'duplicate-' . strtolower( str_replace( '-', '', wp_generate_uuid4() ) ) . '@example.invalid',
+		'Duplicate Owner'
+	);
+} catch ( RuntimeException $exception ) {
+	$duplicate_rejected = true;
+}
+if ( ! $duplicate_rejected ) {
+	WP_CLI::error( 'Duplicate organization slugs must be rejected.' );
+}
+$workspace_count = (int) $wpdb->get_var(
+	$wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->prefix}owf_organizations WHERE slug = %s", $organization_slug )
+);
+if ( 1 !== $workspace_count ) {
+	WP_CLI::error( 'Failed duplicate provisioning left an orphan organization.' );
+}
+
+// Remove only this disposable CI fixture; production uninstall remains non-destructive.
+$wpdb->delete( $wpdb->prefix . 'owf_invitations', array( 'id' => $provisioned['invitation_id'] ), array( '%d' ) );
+$wpdb->delete( $wpdb->prefix . 'owf_users', array( 'id' => $provisioned['user_id'] ), array( '%d' ) );
+$wpdb->delete( $wpdb->prefix . 'owf_organizations', array( 'id' => $provisioned['organization_id'] ), array( '%d' ) );
+
+$wordpress_users_after = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->users}" );
+if ( 1 !== $wordpress_users_after ) {
+	WP_CLI::error( 'Workforce provisioning must not create WordPress users.' );
+}
+
+WP_CLI::success( 'Workforce schema, upgrade, health, rate-limit and first-OWNER provisioning integration checks passed.' );
