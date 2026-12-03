@@ -44,10 +44,14 @@ if ( array( TestModule::class ) !== $registry->names() ) {
 $GLOBALS['wpdb'] = (object) array( 'prefix' => 'wp_test_' );
 $tables          = Schema::tables();
 $expected_tables = array(
-	'organizations' => 'wp_test_owf_organizations',
-	'users'         => 'wp_test_owf_users',
-	'departments'   => 'wp_test_owf_departments',
-	'audit_events'  => 'wp_test_owf_audit_events',
+	'organizations'   => 'wp_test_owf_organizations',
+	'users'           => 'wp_test_owf_users',
+	'departments'     => 'wp_test_owf_departments',
+	'audit_events'    => 'wp_test_owf_audit_events',
+	'sessions'        => 'wp_test_owf_sessions',
+	'invitations'     => 'wp_test_owf_invitations',
+	'password_resets' => 'wp_test_owf_password_resets',
+	'auth_attempts'   => 'wp_test_owf_auth_attempts',
 );
 
 if ( $expected_tables !== $tables ) {
@@ -55,4 +59,9 @@ if ( $expected_tables !== $tables ) {
 	exit( 1 );
 }
 
-echo "OK: module registry and isolated table naming contracts.\n";
+if ( '2' !== Schema::VERSION ) {
+	fwrite( STDERR, "FAIL: Workforce schema version must advance to 2.\n" );
+	exit( 1 );
+}
+
+echo "OK: module registry, schema version and isolated table naming contracts.\n";
