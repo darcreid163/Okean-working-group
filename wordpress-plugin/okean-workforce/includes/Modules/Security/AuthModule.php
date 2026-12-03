@@ -98,7 +98,7 @@ final class AuthModule implements ModuleInterface {
 
 		try {
 			$ip_result = RateLimiter::consume( 'login-ip', self::client_ip(), 10, 900, 900 );
-			$identity  = $slug . ':' . $email;
+			$identity  = substr( $slug, 0, 80 ) . ':' . substr( $email, 0, 190 );
 			$account_result = RateLimiter::consume( 'login-identity', $identity, 5, 900, 900 );
 		} catch ( \Throwable $error ) {
 			return new WP_Error( 'owf_auth_unavailable', 'Authentication is temporarily unavailable.', array( 'status' => 503 ) );
@@ -184,7 +184,7 @@ final class AuthModule implements ModuleInterface {
 			return new WP_Error( 'owf_auth_unavailable', 'Authentication is temporarily unavailable.', array( 'status' => 503 ) );
 		}
 
-		return new WP_REST_Response( $session, 200 );
+		return self::no_store( new WP_REST_Response( $session, 200 ) );
 	}
 
 	/**
@@ -204,7 +204,7 @@ final class AuthModule implements ModuleInterface {
 				$response->header( 'Retry-After', (string) $retry );
 				return $response;
 			}
-			return new WP_REST_Response( SessionService::refresh( $token ), 200 );
+			return self::no_store( new WP_REST_Response( SessionService::refresh( $token ), 200 ) );
 		} catch ( \Throwable $error ) {
 			return new WP_Error( 'owf_invalid_refresh', 'The refresh token is invalid or expired.', array( 'status' => 401 ) );
 		}
@@ -301,6 +301,12 @@ final class AuthModule implements ModuleInterface {
 			throw new RuntimeException( 'Authentication required.' );
 		}
 		return strtolower( $matches[1] );
+	}
+
+	private static function no_store( WP_REST_Response $response ): WP_REST_Response {
+		$response->header( 'Cache-Control', 'no-store, private' );
+		$response->header( 'Pragma', 'no-cache' );
+		return $response;
 	}
 
 	private static function client_ip(): string {
