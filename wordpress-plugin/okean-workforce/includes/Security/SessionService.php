@@ -107,7 +107,7 @@ final class SessionService {
 				$user_id,
 				'session.created',
 				$session_id,
-				array( 'device_label' => $device_label )
+				array( 'device_label' => $device_label, 'session_id' => $session_id )
 			);
 			self::commit();
 		} catch ( \Throwable $error ) {
@@ -375,6 +375,7 @@ final class SessionService {
 	public static function logout( string $plain_access_token ): void {
 		$principal = self::authenticate( $plain_access_token );
 		$tables    = Schema::tables();
+		self::assert_transactional_tables( $tables );
 		self::begin();
 		try {
 			$session = self::lock_session( $tables['sessions'], $principal['session_id'] );
@@ -396,6 +397,7 @@ final class SessionService {
 		global $wpdb;
 
 		$tables = Schema::tables();
+		self::assert_transactional_tables( $tables );
 		self::begin();
 		try {
 			$user = $wpdb->get_row(
@@ -410,14 +412,14 @@ final class SessionService {
 				throw new RuntimeException( 'Unable to revoke sessions.' );
 			}
 			$now = gmdate( 'Y-m-d H:i:s' );
-			$wpdb->update(
+			$version_updated = $wpdb->update(
 				$tables['users'],
 				array( 'token_version' => (int) $user['token_version'] + 1, 'updated_at' => $now ),
 				array( 'id' => $user_id, 'organization_id' => $organization_id ),
 				array( '%d', '%s' ),
 				array( '%d', '%d' )
 			);
-			$wpdb->query(
+			$sessions_revoked = $wpdb->query(
 				$wpdb->prepare(
 					"UPDATE {$tables['sessions']} SET revoked_at = %s WHERE organization_id = %d AND user_id = %d AND revoked_at IS NULL",
 					$now,
@@ -425,7 +427,7 @@ final class SessionService {
 					$user_id
 				)
 			);
-			$wpdb->query(
+			$tokens_revoked = $wpdb->query(
 				$wpdb->prepare(
 					"UPDATE {$tables['session_tokens']} SET revoked_at = %s WHERE session_id IN (SELECT id FROM {$tables['sessions']} WHERE organization_id = %d AND user_id = %d)",
 					$now,
@@ -433,6 +435,9 @@ final class SessionService {
 					$user_id
 				)
 			);
+			if ( 1 !== $version_updated || false === $sessions_revoked || false === $tokens_revoked ) {
+				throw new RuntimeException( 'Unable to revoke sessions.' );
+			}
 			self::audit( $tables['audit_events'], $organization_id, $user_id, 'session.all_revoked', (string) $user_id, array() );
 			self::commit();
 		} catch ( \Throwable $error ) {
