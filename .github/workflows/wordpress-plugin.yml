@@ -7,12 +7,14 @@ on:
       - "wordpress-plugin/**"
       - "docs/WORDPRESS-PLUGIN-CORE.md"
       - "docs/AUTHENTICATION-SECURITY-DESIGN.md"
+      - "docs/HR-PLATFORM-ROADMAP.md"
       - ".github/workflows/wordpress-plugin.yml"
   pull_request:
     paths:
       - "wordpress-plugin/**"
       - "docs/WORDPRESS-PLUGIN-CORE.md"
       - "docs/AUTHENTICATION-SECURITY-DESIGN.md"
+      - "docs/HR-PLATFORM-ROADMAP.md"
       - ".github/workflows/wordpress-plugin.yml"
   workflow_dispatch:
 
