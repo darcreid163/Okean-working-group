@@ -1,6 +1,6 @@
 # Okean Workforce — authentication and security design
 
-Status: design baseline for implementation; not a claim that authentication is already implemented.
+Status: security design baseline. Schema version 2 now provides storage tables only; authentication behavior and API endpoints are not implemented.
 
 ## 1. Security objectives
 
