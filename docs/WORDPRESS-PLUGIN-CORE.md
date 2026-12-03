@@ -28,7 +28,7 @@ The directory is a standard installable WordPress plugin. It can later be packag
 - `Modules/System/HealthModule.php`: minimal public health endpoint.
 - `uninstall.php`: deliberately retains data.
 
-Extension modules implement `Okean\Workforce\Contracts\ModuleInterface` and are supplied through the `owf_register_modules` filter. Module registration must not run schema migrations on ordinary front-end requests.
+Extension modules implement `Okean\\Workforce\\Contracts\\ModuleInterface` and are supplied through the `owf_register_modules` filter. Module registration must not run schema migrations on ordinary front-end requests.
 
 ## Initial owned tables
 
@@ -45,7 +45,7 @@ The schema intentionally does not create foreign keys in the initial dbDelta mig
 
 The initial users table has a unique key on (organization_id, email). Authentication must therefore include an organization/workspace identifier or another unambiguous account discovery mechanism; email alone is not globally unique.
 
-No organization, owner, employee, or password is seeded during activation. The secure first-owner provisioning workflow will be designed and tested as part of the authentication module; never ship a default password.
+No organization, owner, employee, or password is seeded during activation. The authentication and first-owner provisioning design is documented in [AUTHENTICATION-SECURITY-DESIGN.md](AUTHENTICATION-SECURITY-DESIGN.md). Never ship a default password.
 
 ## API foundation
 
@@ -70,7 +70,8 @@ Implemented in this foundation:
 - first non-sensitive health endpoint;
 - initial owned-table schema;
 - non-destructive lifecycle behavior;
-- database-free module registry, table-prefix and plugin bootstrap/health route tests;\n- WordPress + MySQL integration assertions for schema creation, REST route, no WordPress employee account seeding and deactivation preservation.
+- database-free module registry, table-prefix and plugin bootstrap/health route tests;
+- WordPress + MySQL integration assertions for schema creation, REST route, no WordPress employee account seeding and deactivation preservation.
 
 Not implemented:
 - workforce login, invitations, password reset, sessions, refresh-token rotation/revocation;
@@ -84,9 +85,11 @@ Not implemented:
 
 ## Next engineering gate
 
-Before building business endpoints, add:
-1. automated WordPress integration tests against a disposable MySQL database;
-2. schema migration tests (fresh install and upgrade);
-3. capability/authorization design and tenant-isolation test fixtures;
-4. secure first-owner provisioning design;
-5. API error envelope and request validation conventions.
+The security design is documented but not yet implemented. Before business endpoints:
+1. obtain a successful current-head WordPress + MySQL integration CI run;
+2. add additive session/invitation/password-reset/rate-limit schema migrations and fresh-install/upgrade tests;
+3. implement password/session primitives, first-owner invitation provisioning and refresh-token rotation;
+4. implement centralized permission checks and two-tenant isolation fixtures;
+5. standardize API errors and request validation;
+6. complete Android Keystore token storage and manager-cabinet cookie/CSRF handling before enabling client sign-in;
+7. pass staging acceptance on a disposable environment.
