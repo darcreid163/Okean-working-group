@@ -29,6 +29,8 @@ jobs:
         uses: android-actions/setup-android@v3
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+      - name: Validate source
+        run: npm run check:web
       - name: Generate Android project
         run: npm run android:add
       - name: Configure version and signing
