@@ -39,3 +39,54 @@ jobs:
       - name: Plugin bootstrap and health route test
         working-directory: wordpress-plugin/okean-workforce
         run: php tests/bootstrap.php
+
+  wordpress-mysql-integration:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: workforce_ci
+          MYSQL_USER: workforce
+          MYSQL_PASSWORD: workforce
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot || exit 1"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=15
+    env:
+      WP_PATH: ${{ runner.temp }}/wordpress
+    steps:
+      - uses: actions/checkout@v5
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: curl, mbstring, mysqli, xml, zip
+          coverage: none
+      - name: Install WP-CLI
+        run: |
+          curl -sSLo wp-cli.phar https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar
+          php wp-cli.phar --info
+      - name: Install WordPress
+        run: |
+          php wp-cli.phar core download --version=7.0.6 --path="$WP_PATH"
+          php wp-cli.phar config create --dbname=workforce_ci --dbuser=workforce --dbpass=workforce --dbhost=127.0.0.1:3306 --dbprefix=wp_ci_ --path="$WP_PATH" --skip-check
+          php wp-cli.phar core install --url=http://localhost --title="Okean Workforce CI" --admin_user=ci-admin --admin_password="ci-only-password-123!" --admin_email=ci@example.invalid --skip-email --path="$WP_PATH"
+      - name: Activate plugin and verify schema/API
+        run: |
+          mkdir -p "$WP_PATH/wp-content/plugins/okean-workforce"
+          cp -R wordpress-plugin/okean-workforce/. "$WP_PATH/wp-content/plugins/okean-workforce/"
+          php wp-cli.phar plugin activate okean-workforce --path="$WP_PATH"
+          php wp-cli.phar eval-file wordpress-plugin/okean-workforce/tests/wordpress-integration.php --path="$WP_PATH"
+      - name: Verify deactivation preserves Workforce tables
+        run: |
+          php wp-cli.phar plugin deactivate okean-workforce --path="$WP_PATH"
+          php wp-cli.phar eval 'global $wpdb; $t=$wpdb->prefix . "owf_users"; $found=$wpdb->get_var($wpdb->prepare("SHOW TABLES LIKE %s", $wpdb->esc_like($t))); if ($found !== $t) { WP_CLI::error("Workforce data table was removed on deactivation."); } WP_CLI::success("Deactivation preserved Workforce tables.");' --path="$WP_PATH"
+      - name: Verify safe reactivation
+        run: |
+          php wp-cli.phar plugin activate okean-workforce --path="$WP_PATH"
+          php wp-cli.phar eval-file wordpress-plugin/okean-workforce/tests/wordpress-integration.php --path="$WP_PATH"
