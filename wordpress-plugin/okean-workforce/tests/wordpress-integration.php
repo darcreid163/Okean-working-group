@@ -345,6 +345,67 @@ if ( is_wp_error( $logout_response ) || 200 !== $logout_response->get_status() )
 	WP_CLI::error( 'Authenticated REST logout did not revoke the current session.' );
 }
 
+// Verify tenant identity cannot be switched by request parameters, including
+// when the same email address exists in two independent organizations.
+$tenant_two_slug = 'ci-' . strtolower( str_replace( '-', '', wp_generate_uuid4() ) );
+$tenant_two_password = 'CI-Tenant-Two-Password-2026!';
+$tenant_two = \\Okean\\Workforce\\Security\\FirstOwnerProvisioner::create(
+	$tenant_two_slug,
+	'CI Workforce Tenant Two',
+	$owner_row['email'],
+	'CI Tenant Two Owner'
+);
+\\Okean\\Workforce\\Security\\InvitationAcceptor::accept( $tenant_two['invitation_token'], $tenant_two_password );
+
+$tenant_two_login = new WP_REST_Request( 'POST', '/okean-workforce/v1/auth/login' );
+$tenant_two_login->set_param( 'organization_slug', $tenant_two_slug );
+$tenant_two_login->set_param( 'email', $owner_row['email'] );
+$tenant_two_login->set_param( 'password', $tenant_two_password );
+$tenant_two_login_response = rest_do_request( $tenant_two_login );
+if ( is_wp_error( $tenant_two_login_response ) || 200 !== $tenant_two_login_response->get_status() ) {
+	WP_CLI::error( 'The same email must authenticate independently inside a second organization.' );
+}
+$tenant_two_tokens = $tenant_two_login_response->get_data();
+
+$tenant_one_forged_me = new WP_REST_Request( 'GET', '/okean-workforce/v1/auth/me' );
+$tenant_one_forged_me->set_header( 'Authorization', 'Bearer ' . $second_login_tokens['access_token'] );
+$tenant_one_forged_me->set_param( 'organization_id', $tenant_two['organization_id'] );
+$tenant_one_forged_response = rest_do_request( $tenant_one_forged_me );
+$tenant_one_forged_data = is_wp_error( $tenant_one_forged_response ) ? array() : $tenant_one_forged_response->get_data();
+
+$tenant_two_forged_me = new WP_REST_Request( 'GET', '/okean-workforce/v1/auth/me' );
+$tenant_two_forged_me->set_header( 'Authorization', 'Bearer ' . $tenant_two_tokens['access_token'] );
+$tenant_two_forged_me->set_param( 'organization_id', $provisioned['organization_id'] );
+$tenant_two_forged_response = rest_do_request( $tenant_two_forged_me );
+$tenant_two_forged_data = is_wp_error( $tenant_two_forged_response ) ? array() : $tenant_two_forged_response->get_data();
+
+if (
+	is_wp_error( $tenant_one_forged_response )
+	|| 200 !== $tenant_one_forged_response->get_status()
+	|| (int) ( $tenant_one_forged_data['organization']['id'] ?? 0 ) !== (int) $provisioned['organization_id']
+	|| is_wp_error( $tenant_two_forged_response )
+	|| 200 !== $tenant_two_forged_response->get_status()
+	|| (int) ( $tenant_two_forged_data['organization']['id'] ?? 0 ) !== (int) $tenant_two['organization_id']
+	|| (int) $tenant_one_forged_data['organization']['id'] === (int) $tenant_two_forged_data['organization']['id']
+) {
+	WP_CLI::error( 'Authenticated tenant identity must come from the session, never a client-supplied organization_id.' );
+}
+
+$tenant_two_logout = new WP_REST_Request( 'POST', '/okean-workforce/v1/auth/logout' );
+$tenant_two_logout->set_header( 'Authorization', 'Bearer ' . $tenant_two_tokens['access_token'] );
+$tenant_two_logout_response = rest_do_request( $tenant_two_logout );
+if ( is_wp_error( $tenant_two_logout_response ) || 200 !== $tenant_two_logout_response->get_status() ) {
+	WP_CLI::error( 'Could not revoke the second-tenant integration session.' );
+}
+
+// Remove only the second-tenant CI fixture.
+$wpdb->delete( $wpdb->prefix . 'owf_invitations', array( 'organization_id' => $tenant_two['organization_id'] ), array( '%d' ) );
+$wpdb->delete( $wpdb->prefix . 'owf_audit_events', array( 'organization_id' => $tenant_two['organization_id'] ), array( '%d' ) );
+$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->prefix}owf_session_tokens WHERE session_id IN (SELECT id FROM {$wpdb->prefix}owf_sessions WHERE organization_id = %d)", $tenant_two['organization_id'] ) );
+$wpdb->delete( $wpdb->prefix . 'owf_sessions', array( 'organization_id' => $tenant_two['organization_id'] ), array( '%d' ) );
+$wpdb->delete( $wpdb->prefix . 'owf_users', array( 'organization_id' => $tenant_two['organization_id'] ), array( '%d' ) );
+$wpdb->delete( $wpdb->prefix . 'owf_organizations', array( 'id' => $tenant_two['organization_id'] ), array( '%d' ) );
+
 // Exercise session issue, access validation, refresh rotation and replay-family revocation.
 $session_one = \Okean\Workforce\Security\SessionService::issue(
 	$provisioned['organization_id'],
