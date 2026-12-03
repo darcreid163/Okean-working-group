@@ -99,7 +99,7 @@ final class SessionService {
 			}
 
 			self::insert_token_record( $tables['session_tokens'], $session_id, $family_id, $access['hash'], 'access', $created_at, $access_expires );
-			self::insert_token_record( $tables['session_tokens'], $session_id, $family_id, $refresh['hash'], 'refresh', $created_at, $refresh_expires );
+			self::insert_token_record( $tables['session_tokens'], $session_id, $family_id, $refresh['hash'], 'refresh', $created_at, $absolute_expires );
 
 			self::audit(
 				$tables['audit_events'],
@@ -350,7 +350,7 @@ final class SessionService {
 			}
 
 			self::insert_token_record( $tables['session_tokens'], (string) $session['id'], (string) $session['family_id'], $access['hash'], 'access', $created, $access_expires );
-			self::insert_token_record( $tables['session_tokens'], (string) $session['id'], (string) $session['family_id'], $refresh['hash'], 'refresh', $created, $refresh_expiry );
+			self::insert_token_record( $tables['session_tokens'], (string) $session['id'], (string) $session['family_id'], $refresh['hash'], 'refresh', $created, (string) $session['absolute_expires_at'] );
 			self::commit();
 		} catch ( \Throwable $error ) {
 			self::rollback();
