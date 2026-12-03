@@ -61,10 +61,10 @@ Android-приложение **СМЕНА** — employee client. Кабинет 
 ### Этап 2 — идентификация и доступ
 1. Согласовать способ выбора организации/workspace при входе.
 2. Реализовать приглашения сотрудников и безопасное создание первого OWNER.
-3. Реализовать login/logout, password reset/change.
-4. Реализовать access tokens, refresh rotation, reuse detection, session/device revocation.
-5. Внедрить rate limiting, audit events, generic auth errors и tenant-scoped permission services.
-6. Добавить автоматические тесты OWNER/MANAGER/EMPLOYEE и межорганизационной изоляции.
+3. Реализовать REST login/refresh/logout/logout-all/me (базовые маршруты уже добавлены); связать принятие приглашения с выдачей первой сессии.
+4. Реализовать защищённое создание первой организации/OWNER, отправку и принятие приглашений.
+5. Реализовать password reset/change, account disablement и принудительный отзыв сессий.
+6. Внедрить централизованные permission services и автоматические тесты OWNER/MANAGER/EMPLOYEE с межорганизационной изоляцией.
 
 ### Этап 3 — оргструктура
 1. Организации и подразделения.
