@@ -103,7 +103,13 @@ export function createApp({ prisma = new PrismaClient(), jwtSecret = process.env
     if (!parsed.success) return res.status(400).json({ error: "VALIDATION_ERROR", details: parsed.error.flatten() });
     const exists = await prisma.employee.findFirst({ where: { id: req.params.id, organizationId: req.orgId } });
     if (!exists) return res.status(404).json({ error: "EMPLOYEE_NOT_FOUND" });
-    const employee = await prisma.employee.update({ where: { id: exists.id }, data: parsed.data });
+    const employee = await prisma.$transaction(async tx => {
+      const updated = await tx.employee.update({ where: { id: exists.id }, data: parsed.data });
+      if (typeof parsed.data.isActive === "boolean" && updated.userId) {
+        await tx.user.update({ where: { id: updated.userId }, data: { isActive: parsed.data.isActive } });
+      }
+      return updated;
+    });
     await audit(req, "employee.updated", "Employee", employee.id, Object.keys(parsed.data));
     res.json(employee);
   });
@@ -122,7 +128,9 @@ export function createApp({ prisma = new PrismaClient(), jwtSecret = process.env
     const start = parsed.data.startedAt ? new Date(parsed.data.startedAt) : null;
     const end = parsed.data.endedAt ? new Date(parsed.data.endedAt) : null;
     if (start && end && end <= start) return res.status(400).json({ error: "END_MUST_FOLLOW_START" });
-    const minutes = start && end ? Math.max(0, Math.floor((end-start)/60000)-parsed.data.breakMinutes) : 0;
+    const elapsedMinutes = start && end ? Math.floor((end-start)/60000) : 0;
+    if (elapsedMinutes > 1440 || parsed.data.breakMinutes > elapsedMinutes) return res.status(400).json({ error: "INVALID_SHIFT_DURATION_OR_BREAK" });
+    const minutes = start && end ? elapsedMinutes - parsed.data.breakMinutes : 0;
     const amountCents = Math.round(minutes / 60 * employee.hourlyRateCents);
     const shift = await prisma.shift.create({ data: { organizationId: req.orgId, employeeId: employee.id, workDate: new Date(parsed.data.workDate), startedAt: start, endedAt: end, breakMinutes: parsed.data.breakMinutes, hourlyRateCents: employee.hourlyRateCents, amountCents, note: parsed.data.note, status: "DRAFT" }, include: { employee: { select: { id: true, fullName: true } } } });
     await audit(req, "shift.created", "Shift", shift.id);
