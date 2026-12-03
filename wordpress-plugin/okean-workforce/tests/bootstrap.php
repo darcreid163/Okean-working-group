@@ -85,16 +85,16 @@ foreach ( $GLOBALS['owf_hooks']['init'][10] ?? array() as $callback ) {
 }
 
 if ( 1 !== count( $GLOBALS['owf_scheduled'] ?? array() ) || 'daily' !== $GLOBALS['owf_scheduled'][0][1] || 'owf_cleanup_auth_attempts' !== $GLOBALS['owf_scheduled'][0][2] ) {
-	fwrite( STDERR, "FAIL: rate-limit maintenance must schedule one daily cleanup event.\\n" );
+	fwrite( STDERR, "FAIL: rate-limit maintenance must schedule one daily cleanup event.\n" );
 	exit( 1 );
 }
 if ( ! isset( $GLOBALS['owf_deactivation_callback'] ) ) {
-	fwrite( STDERR, "FAIL: plugin deactivation callback must be registered.\\n" );
+	fwrite( STDERR, "FAIL: plugin deactivation callback must be registered.\n" );
 	exit( 1 );
 }
 call_user_func( $GLOBALS['owf_deactivation_callback'] );
 if ( array( 'owf_cleanup_auth_attempts' ) !== ( $GLOBALS['owf_cleared_hooks'] ?? array() ) ) {
-	fwrite( STDERR, "FAIL: deactivation must clear the rate-limit cleanup event.\\n" );
+	fwrite( STDERR, "FAIL: deactivation must clear the rate-limit cleanup event.\n" );
 	exit( 1 );
 }
 
