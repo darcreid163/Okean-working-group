@@ -347,8 +347,29 @@ try {
 } catch ( RuntimeException $exception ) {
 	$rotated_access_after_replay_rejected = true;
 }
-if ( ! $refresh_replay_rejected || ! $rotated_access_after_replay_rejected ) {
-	WP_CLI::error( 'Refresh-token replay must revoke the entire token family.' );
+$replayed_session_row = $wpdb->get_row(
+	$wpdb->prepare( "SELECT revoked_at FROM {$wpdb->prefix}owf_sessions WHERE id = %s", $session_one['session_id'] ),
+	ARRAY_A
+);
+$replay_audit = $wpdb->get_row(
+	$wpdb->prepare(
+		"SELECT event_key FROM {$wpdb->prefix}owf_audit_events
+		WHERE organization_id = %d AND actor_user_id = %d AND event_key = %s
+		ORDER BY id DESC LIMIT 1",
+		$provisioned['organization_id'],
+		$provisioned['user_id'],
+		'session.refresh_reuse_detected'
+	),
+	ARRAY_A
+);
+if (
+	! $refresh_replay_rejected
+	|| ! $rotated_access_after_replay_rejected
+	|| ! is_array( $replayed_session_row )
+	|| empty( $replayed_session_row['revoked_at'] )
+	|| ! is_array( $replay_audit )
+) {
+	WP_CLI::error( 'Refresh-token replay must revoke the entire token family and record an audit event.' );
 }
 
 $session_two = \Okean\Workforce\Security\SessionService::issue( $provisioned['organization_id'], $provisioned['user_id'], 'CI logout device' );
