@@ -120,7 +120,6 @@ final class RateLimiter {
 			$window_from,
 			$now,
 			$now,
-			$now,
 			$window_from,
 			$now,
 			$now,
