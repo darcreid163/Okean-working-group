@@ -3,6 +3,7 @@
  * Security primitive contract tests. Run: php tests/security.php
  */
 
+use Okean\Workforce\Security\AccessPolicy;
 use Okean\Workforce\Security\PasswordHasher;
 use Okean\Workforce\Security\RateLimitKey;
 use Okean\Workforce\Security\RateLimiter;
@@ -12,6 +13,7 @@ define( 'ABSPATH', __DIR__ . '/' );
 function wp_salt( string $scheme = 'auth' ): string {
 	return 'workforce-test-auth-salt-' . $scheme;
 }
+require_once dirname( __DIR__ ) . '/includes/Security/AccessPolicy.php';
 require_once dirname( __DIR__ ) . '/includes/Security/Token.php';
 require_once dirname( __DIR__ ) . '/includes/Security/PasswordHasher.php';
 require_once dirname( __DIR__ ) . '/includes/Security/RateLimitKey.php';
@@ -156,6 +158,32 @@ try {
 if ( ! $invalid_refresh_token ) {
 	fwrite( STDERR, "FAIL: malformed refresh tokens must be rejected before database access.\n" );
 	exit( 1 );
+}
+
+$owner = array( 'organization_id' => 10, 'user_id' => 1, 'role' => AccessPolicy::ROLE_OWNER );
+$manager = array( 'organization_id' => 10, 'user_id' => 2, 'role' => AccessPolicy::ROLE_MANAGER );
+$employee = array( 'organization_id' => 10, 'user_id' => 3, 'role' => AccessPolicy::ROLE_EMPLOYEE );
+
+$policy_checks = array(
+	'OWNER may access own organization' => AccessPolicy::can_access_organization( $owner, 10 ),
+	'cross-tenant organization access is denied' => ! AccessPolicy::can_access_organization( $owner, 11 ),
+	'OWNER may manage OWNER' => AccessPolicy::can_manage_role( $owner, AccessPolicy::ROLE_OWNER ),
+	'MANAGER cannot manage OWNER' => ! AccessPolicy::can_manage_role( $manager, AccessPolicy::ROLE_OWNER ),
+	'MANAGER may manage EMPLOYEE' => AccessPolicy::can_manage_role( $manager, AccessPolicy::ROLE_EMPLOYEE ),
+	'EMPLOYEE cannot manage roles' => ! AccessPolicy::can_manage_role( $employee, AccessPolicy::ROLE_EMPLOYEE ),
+	'EMPLOYEE may access own user record' => AccessPolicy::can_access_user( $employee, 10, 3 ),
+	'EMPLOYEE cannot access another user record' => ! AccessPolicy::can_access_user( $employee, 10, 2 ),
+	'MANAGER may access users in own organization' => AccessPolicy::can_access_user( $manager, 10, 3 ),
+	'MANAGER cannot access another organization' => ! AccessPolicy::can_access_user( $manager, 11, 3 ),
+	'MANAGER cannot manage an OWNER identity' => ! AccessPolicy::can_manage_user( $manager, 10, 1, AccessPolicy::ROLE_OWNER ),
+	'invalid principal is denied' => ! AccessPolicy::can_access_organization( array( 'organization_id' => 10, 'user_id' => 1, 'role' => 'SUPERADMIN' ), 10 ),
+);
+
+foreach ( $policy_checks as $description => $passed ) {
+	if ( ! $passed ) {
+		fwrite( STDERR, "FAIL: authorization policy: " . $description . ".\n" );
+		exit( 1 );
+	}
 }
 
 echo "OK: token, rate-limit, password, invitation and session input security checks.\n";
