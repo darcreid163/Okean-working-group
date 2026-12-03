@@ -41,4 +41,10 @@ register_deactivation_hook(
 	}
 );
 
-\Okean\Workforce\Core\Plugin::instance()->boot();
+add_action(
+	'plugins_loaded',
+	static function (): void {
+		\Okean\Workforce\Core\Plugin::instance()->boot();
+	},
+	20
+);
