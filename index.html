@@ -778,6 +778,7 @@ input[type=range]::-moz-range-track{height:6px;border-radius:99px;background:tra
 
 </style>
 
+  <link rel="manifest" href="./manifest.webmanifest">
 </head>
 
 <body>
@@ -1214,15 +1215,13 @@ function seed(){
 }
 
 function load(){
-
-  try{const raw=localStorage.getItem(KEY);if(!raw)return null;const s=JSON.parse(raw);
-
-    if(!s||!Array.isArray(s.entries)||!Array.isArray(s.goals))return null;
-
-    s.views=Array.isArray(s.views)?s.views:[];s.settings=Object.assign({sound:true,haptics:true,name:''},s.settings||{});
-
-    return s;}catch(e){return null;}
-
+  try{
+    const raw=localStorage.getItem(KEY);
+    if(!raw)return null;
+    const data=JSON.parse(raw);
+    if(!data||!Array.isArray(data.entries)||!Array.isArray(data.goals))return null;
+    return sanitizeImport(data);
+  }catch(e){return null;}
 }
 
 let storageWarned=false;
@@ -3233,6 +3232,11 @@ clock();setInterval(clock,20000);
 
 </script>
 
+<script>
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+}
+</script>
 </body>
 
 </html>
