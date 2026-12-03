@@ -123,6 +123,7 @@ final class RateLimiter {
 			$now,
 			$window_from,
 			$now,
+			$now,
 			$expires_at,
 			$now,
 			$limit,
