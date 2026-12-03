@@ -444,4 +444,4 @@ if ( 1 !== $wordpress_users_after ) {
 	WP_CLI::error( 'Workforce provisioning must not create WordPress users.' );
 }
 
-WP_CLI::success( 'Workforce schema, upgrade, health, rate-limit and first-OWNER provisioning integration checks passed.' );
+WP_CLI::success( 'Workforce schema, upgrade, health, rate-limit, invitation and session lifecycle integration checks passed.' );
