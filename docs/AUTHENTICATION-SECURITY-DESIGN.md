@@ -32,7 +32,7 @@ Normalize email consistently (trim and lowercase) before storage and lookup. Val
 
 Implemented primitive: `Okean\\Workforce\\Security\\PasswordHasher` uses Argon2id when supported by PHP and otherwise `PASSWORD_DEFAULT`. It rejects passwords shorter than 12 bytes and enforces a byte limit (1024 for Argon2id, 72 for the bcrypt fallback) so input is never silently truncated. `verify()` and `needs_rehash()` wrap PHP's password APIs. This primitive is not yet wired to login or account lifecycle endpoints.
 
-- Use PHP password_hash() with PASSWORD_DEFAULT.
+- Use PHP password_hash() with Argon2id when supported by the PHP runtime; otherwise use PASSWORD_DEFAULT. The implemented helper enforces a maximum input size to avoid silent bcrypt truncation.
 - Verify with password_verify(); rehash with password_needs_rehash() after successful authentication when needed.
 - Never implement custom password hashing or reversible password encryption.
 - Enforce a documented minimum length and a generous maximum input length; do not silently truncate.
