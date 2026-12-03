@@ -74,6 +74,16 @@ if ( ! $invalid_policy ) {
 	fwrite( STDERR, "FAIL: invalid rate-limit policies must be rejected before database access.\n" );
 	exit( 1 );
 }
+$invalid_cleanup_batch = false;
+try {
+	RateLimiter::cleanup_expired( 0 );
+} catch ( InvalidArgumentException $exception ) {
+	$invalid_cleanup_batch = true;
+}
+if ( ! $invalid_cleanup_batch ) {
+	fwrite( STDERR, "FAIL: invalid cleanup batch sizes must be rejected before database access.\n" );
+	exit( 1 );
+}
 
 $password = 'Workforce-Test-Passphrase-2026';
 $hash     = PasswordHasher::hash( $password );
