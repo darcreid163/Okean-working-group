@@ -141,6 +141,10 @@ $invitation_row = $wpdb->get_row(
 	$wpdb->prepare( "SELECT token_hash, role, consumed_at, revoked_at FROM {$wpdb->prefix}owf_invitations WHERE id = %d AND organization_id = %d", $provisioned['invitation_id'], $provisioned['organization_id'] ),
 	ARRAY_A
 );
+$audit_row = $wpdb->get_row(
+	$wpdb->prepare( "SELECT event_key, subject_type, subject_id, metadata_json FROM {$wpdb->prefix}owf_audit_events WHERE organization_id = %d AND subject_id = %d AND event_key = %s ORDER BY id DESC LIMIT 1", $provisioned['organization_id'], $provisioned['user_id'], 'organization.owner_invited' ),
+	ARRAY_A
+);
 
 if ( ! is_array( $organization_row ) || 'active' !== $organization_row['status'] ) {
 	WP_CLI::error( 'First-owner provisioning did not create an active organization.' );
@@ -150,6 +154,9 @@ if ( ! is_array( $owner_row ) || 'owner' !== $owner_row['role'] || 'invited' !==
 }
 if ( ! is_array( $invitation_row ) || 'owner' !== $invitation_row['role'] || ! \Okean\Workforce\Security\Token::matches( $provisioned['invitation_token'], $invitation_row['token_hash'] ) || null !== $invitation_row['consumed_at'] || null !== $invitation_row['revoked_at'] ) {
 	WP_CLI::error( 'First-owner invitation token was not stored as a pending hash.' );
+}
+if ( ! is_array( $audit_row ) || 'organization.owner_invited' !== $audit_row['event_key'] || 'user' !== $audit_row['subject_type'] || (int) $provisioned['user_id'] !== (int) $audit_row['subject_id'] || false === json_decode( $audit_row['metadata_json'], true ) ) {
+	WP_CLI::error( 'First-owner provisioning did not record its audit event.' );
 }
 
 // A duplicate workspace slug must roll back without creating orphaned rows.
@@ -176,6 +183,7 @@ if ( 1 !== $workspace_count ) {
 
 // Remove only this disposable CI fixture; production uninstall remains non-destructive.
 $wpdb->delete( $wpdb->prefix . 'owf_invitations', array( 'id' => $provisioned['invitation_id'] ), array( '%d' ) );
+$wpdb->delete( $wpdb->prefix . 'owf_audit_events', array( 'organization_id' => $provisioned['organization_id'], 'subject_id' => $provisioned['user_id'], 'event_key' => 'organization.owner_invited' ), array( '%d', '%d', '%s' ) );
 $wpdb->delete( $wpdb->prefix . 'owf_users', array( 'id' => $provisioned['user_id'] ), array( '%d' ) );
 $wpdb->delete( $wpdb->prefix . 'owf_organizations', array( 'id' => $provisioned['organization_id'] ), array( '%d' ) );
 
