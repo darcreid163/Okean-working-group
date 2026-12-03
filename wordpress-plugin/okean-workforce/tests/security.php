@@ -7,8 +7,12 @@ use Okean\Workforce\Security\PasswordHasher;
 use Okean\Workforce\Security\Token;
 
 define( 'ABSPATH', __DIR__ . '/' );
+function wp_salt( string $scheme = 'auth' ): string {
+\treturn 'workforce-test-auth-salt-' . $scheme;
+}
 require_once dirname( __DIR__ ) . '/includes/Security/Token.php';
 require_once dirname( __DIR__ ) . '/includes/Security/PasswordHasher.php';
+require_once dirname( __DIR__ ) . '/includes/Security/RateLimitKey.php';
 
 $issued = Token::issue();
 if ( 64 !== strlen( $issued['plain'] ) || 64 !== strlen( $issued['hash'] ) ) {
@@ -26,6 +30,34 @@ if ( Token::matches( 'wrong-token', $issued['hash'] ) || Token::matches( $issued
 $second = Token::issue();
 if ( hash_equals( $issued['plain'], $second['plain'] ) || hash_equals( $issued['hash'], $second['hash'] ) ) {
 	fwrite( STDERR, "FAIL: independently issued tokens must differ.\n" );
+	exit( 1 );
+}
+
+$bucket = RateLimitKey::derive( 'login-ip', '203.0.113.10' );
+if ( 64 !== strlen( $bucket ) || 1 !== preg_match( '/\A[a-f0-9]{64}\z/D', $bucket ) ) {
+	fwrite( STDERR, "FAIL: rate-limit bucket key must be a SHA-256 HMAC.\\n" );
+	exit( 1 );
+}
+if ( ! hash_equals( $bucket, RateLimitKey::derive( 'login-ip', '203.0.113.10' ) ) ) {
+	fwrite( STDERR, "FAIL: identical rate-limit inputs must derive a stable key.\\n" );
+	exit( 1 );
+}
+if ( hash_equals( $bucket, RateLimitKey::derive( 'login-account', '203.0.113.10' ) ) || hash_equals( $bucket, RateLimitKey::derive( 'login-ip', '203.0.113.11' ) ) ) {
+	fwrite( STDERR, "FAIL: rate-limit scopes and identifiers must be isolated.\\n" );
+	exit( 1 );
+}
+if ( false !== strpos( $bucket, '203.0.113.10' ) ) {
+	fwrite( STDERR, "FAIL: rate-limit key must not expose the raw identifier.\\n" );
+	exit( 1 );
+}
+$invalid_scope = false;
+try {
+	RateLimitKey::derive( 'invalid scope', 'identifier' );
+} catch ( InvalidArgumentException $exception ) {
+	$invalid_scope = true;
+}
+if ( ! $invalid_scope ) {
+	fwrite( STDERR, "FAIL: invalid rate-limit scopes must be rejected.\\n" );
 	exit( 1 );
 }
 
