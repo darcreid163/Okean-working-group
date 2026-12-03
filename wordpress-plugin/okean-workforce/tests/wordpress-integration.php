@@ -367,8 +367,20 @@ if ( is_wp_error( $tenant_two_login_response ) || 200 !== $tenant_two_login_resp
 }
 $tenant_two_tokens = $tenant_two_login_response->get_data();
 
+// The earlier tenant-one session was deliberately logged out; issue a fresh
+// token for the cross-tenant parameter-tampering assertion.
+$tenant_one_probe_login = new WP_REST_Request( 'POST', '/okean-workforce/v1/auth/login' );
+$tenant_one_probe_login->set_param( 'organization_slug', $organization_slug );
+$tenant_one_probe_login->set_param( 'email', $owner_row['email'] );
+$tenant_one_probe_login->set_param( 'password', $initial_password );
+$tenant_one_probe_response = rest_do_request( $tenant_one_probe_login );
+if ( is_wp_error( $tenant_one_probe_response ) || 200 !== $tenant_one_probe_response->get_status() ) {
+	WP_CLI::error( 'Could not issue a fresh tenant-one session for isolation testing.' );
+}
+$tenant_one_probe_tokens = $tenant_one_probe_response->get_data();
+
 $tenant_one_forged_me = new WP_REST_Request( 'GET', '/okean-workforce/v1/auth/me' );
-$tenant_one_forged_me->set_header( 'Authorization', 'Bearer ' . $second_login_tokens['access_token'] );
+$tenant_one_forged_me->set_header( 'Authorization', 'Bearer ' . $tenant_one_probe_tokens['access_token'] );
 $tenant_one_forged_me->set_param( 'organization_id', $tenant_two['organization_id'] );
 $tenant_one_forged_response = rest_do_request( $tenant_one_forged_me );
 $tenant_one_forged_data = is_wp_error( $tenant_one_forged_response ) ? array() : $tenant_one_forged_response->get_data();
@@ -396,6 +408,13 @@ $tenant_two_logout->set_header( 'Authorization', 'Bearer ' . $tenant_two_tokens[
 $tenant_two_logout_response = rest_do_request( $tenant_two_logout );
 if ( is_wp_error( $tenant_two_logout_response ) || 200 !== $tenant_two_logout_response->get_status() ) {
 	WP_CLI::error( 'Could not revoke the second-tenant integration session.' );
+}
+
+$tenant_one_probe_logout = new WP_REST_Request( 'POST', '/okean-workforce/v1/auth/logout' );
+$tenant_one_probe_logout->set_header( 'Authorization', 'Bearer ' . $tenant_one_probe_tokens['access_token'] );
+$tenant_one_probe_logout_response = rest_do_request( $tenant_one_probe_logout );
+if ( is_wp_error( $tenant_one_probe_logout_response ) || 200 !== $tenant_one_probe_logout_response->get_status() ) {
+	WP_CLI::error( 'Could not revoke the tenant-one isolation-test session.' );
 }
 
 // Remove only the second-tenant CI fixture.
