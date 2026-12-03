@@ -1,6 +1,12 @@
 import "dotenv/config";
 import { prisma } from "../src/db.js";
 
+const [nodeMajor, nodeMinor] = process.versions.node.split(".").map(Number);
+if (nodeMajor < 22 || (nodeMajor === 22 && nodeMinor < 12)) {
+  console.error(`Unsupported Node.js ${process.version}; use Node 24.15.0 on Beget Ubuntu 22.04.`);
+  process.exit(1);
+}
+
 const required = ["DATABASE_URL", "JWT_SECRET"];
 const missing = required.filter(key => !process.env[key]);
 if (missing.length) {
