@@ -1,4 +1,4 @@
-# Okean Workforce Server — foundation 0.2.0
+# Okean Workforce Server — foundation 0.3.0
 
 ## Purpose
 
@@ -40,12 +40,13 @@ Names are derived from the active WordPress table prefix; the examples below use
 | `wp_owf_users` | Workforce identities, roles and password hashes |
 | `wp_owf_departments` | Organization departments |
 | `wp_owf_audit_events` | Append-oriented security/business audit events |
-| `wp_owf_sessions` | Opaque access/refresh token hashes, session family and revocation state |
+| `wp_owf_sessions` | Current opaque access/refresh token hashes, session family and revocation state |
+| `wp_owf_session_tokens` | Historical token hashes, including consumed refresh tokens, for replay detection |
 | `wp_owf_invitations` | One-time owner/employee invitation token hashes and expiry |
 | `wp_owf_password_resets` | One-time password reset token hashes and expiry |
 | `wp_owf_auth_attempts` | Hashed rate-limit buckets; no raw email or IP stored |
 
-Schema version 2 adds the four authentication tables with dbDelta. It is additive and does not drop or rewrite the four version-1 tables. Tokens are represented in storage by hashes, never raw credentials. Session records are scoped to organization and user. The rate-limit table stores keyed bucket hashes rather than raw account or network identifiers.
+Schema version 2 adds the four authentication tables; version 3 adds the session-token history ledger. Both are additive dbDelta changes and do not drop or rewrite earlier Workforce tables. Tokens are represented in storage by hashes, never raw credentials. The session-token ledger retains consumed refresh-token hashes so a later replay can be detected and the whole token family revoked. Session records are scoped to organization and user. The rate-limit table stores keyed bucket hashes rather than raw account or network identifiers.
 
 The schema intentionally does not create foreign keys in dbDelta migrations. Referential integrity and organization scoping must be enforced by repository/service layers and verified with integration tests before business endpoints are exposed.
 
@@ -76,9 +77,10 @@ Implemented:
 - minimal public health endpoint;
 - version-1 organization/user/department/audit schema;
 - version-2 additive authentication storage schema (sessions, invitations, password resets and hashed rate-limit buckets);
+- version-3 session-token history ledger for refresh-token replay detection;
 - non-destructive lifecycle behavior;
 - database-free module registry, schema-version/table-prefix and plugin bootstrap/health route tests;
-- WordPress + MySQL integration assertions for all eight Workforce tables, schema version, REST route, no WordPress employee account seeding and deactivation preservation.
+- WordPress + MySQL integration assertions for all nine Workforce tables, schema version, REST route, no WordPress employee account seeding and deactivation preservation.
 
 Not implemented:
 - password hashing/verification service and credential validation;
@@ -95,7 +97,7 @@ Not implemented:
 ## Next engineering gate
 
 1. Obtain a successful current-head WordPress + MySQL integration CI run. The latest observed workflow runs currently report failure without exposing job details; do not treat CI as passed.
-2. Add schema upgrade tests from version 1 to version 2, not just fresh-install tests.
+2. Add schema upgrade tests from version 1 through version 3, not just fresh-install tests.
 3. Implement password/session primitives and test token entropy, hashing, expiry, rotation, replay detection and revocation.
 4. Implement administrator-protected organization/first-OWNER invitation provisioning.
 5. Implement centralized permission checks and two-tenant isolation fixtures before business endpoints.
