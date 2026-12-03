@@ -42,9 +42,9 @@ Implemented primitive: `Okean\\Workforce\\Security\\PasswordHasher` uses Argon2i
 
 ## 4. Sessions and token lifecycle
 
-Implemented services: `Okean\\Workforce\\Security\\Token` issues 256-bit random opaque values and returns a SHA-256 hash for persistence. `Okean\\Workforce\\Security\\SessionService` creates sessions with 15-minute access tokens, 30-day refresh idle expiry and 90-day absolute session lifetime; stores only token hashes; validates access tokens against the active organization, user and token_version; rotates access and refresh tokens transactionally; detects consumed refresh-token reuse and revokes the whole session family; supports current-session logout and logout-all with token_version increment. Raw tokens are returned only to the caller once and are never logged. The service is internal only; no auth REST endpoint or invitation-to-session integration exists yet.
+Implemented services: `Okean\\Workforce\\Security\\Token` issues 256-bit random opaque values and returns a SHA-256 hash for persistence. `Okean\\Workforce\\Security\\SessionService` creates sessions with 15-minute access tokens, 30-day refresh idle expiry and 90-day absolute session lifetime; stores only token hashes; validates access tokens against the active organization, user and token_version; rotates access and refresh tokens transactionally; retains consumed refresh-token hashes through the absolute session expiry; detects consumed refresh-token reuse and revokes the whole session family; supports current-session logout and logout-all with token_version increment. Raw tokens are returned only to the caller once and are never logged. The service is internal only; no auth REST endpoint or invitation-to-session integration exists yet.
 
-Use opaque random credentials generated with a cryptographically secure random source (at least 32 random bytes per token). Store only SHA-256 hashes of tokens in the database; compare hashes using constant-time comparison where applicable.
+Use opaque random credentials generated with a cryptographically secure random source (at least 32 random bytes per token). Store only SHA-256 hashes of tokens in the database; compare hashes using constant-time comparison where applicable. Keep consumed refresh-token hashes in the session ledger until the session's absolute expiry, even after their idle expiry, so replay detection remains possible for the entire family lifetime.
 
 Implemented server-side defaults (not client-controlled):
 - Access token lifetime: 15 minutes.
@@ -65,7 +65,7 @@ Refresh rotation is implemented transactionally:
 1. Lock and load the session row.
 2. Validate the current refresh-token ledger record, expiry, revocation state, user status, organization status and token_version.
 3. Mark the previous access token revoked and previous refresh token consumed; replace both current hashes and advance idle expiry without exceeding the absolute expiry.
-4. Store the new token hashes in the session ledger and commit before returning new credentials.
+4. Store the new token hashes in the session ledger and commit before returning new credentials. Each refresh-token ledger entry is retained until the family's absolute expiry; the session row separately enforces the shorter idle expiry.
 
 If a previously rotated refresh token is presented again, the implemented service revokes the entire token family and records a security audit event. Logout revokes the current session. Logout-all revokes every session for the organization/user pair, marks their ledger tokens revoked and increments token_version. Password reset, account disablement and role/security changes still need to call the same revocation primitive as part of their future workflows.
 
