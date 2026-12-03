@@ -71,7 +71,7 @@ try {
 	$invalid_policy = true;
 }
 if ( ! $invalid_policy ) {
-	fwrite( STDERR, "FAIL: invalid rate-limit policies must be rejected before database access.\\n" );
+	fwrite( STDERR, "FAIL: invalid rate-limit policies must be rejected before database access.\n" );
 	exit( 1 );
 }
 
