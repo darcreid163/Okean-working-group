@@ -1,0 +1,16 @@
+{
+  "id": "./",
+  "name": "СМЕНА — учёт заработка",
+  "short_name": "СМЕНА",
+  "description": "Офлайн-учёт смен, ставок, целей и заработка.",
+  "lang": "ru",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0C1210",
+  "theme_color": "#0C1210",
+  "icons": [
+    { "src": "./assets/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

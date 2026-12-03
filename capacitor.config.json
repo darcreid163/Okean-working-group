@@ -1,0 +1,11 @@
+{
+  "appId": "com.okean.smena",
+  "appName": "СМЕНА",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}

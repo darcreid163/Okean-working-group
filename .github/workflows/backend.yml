@@ -1,0 +1,56 @@
+name: Backend checks
+on:
+  push:
+    branches: [feature/smena-android-foundation]
+    paths: ["server/**", ".github/workflows/backend.yml"]
+  pull_request:
+    paths: ["server/**", ".github/workflows/backend.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: okean_smena
+          MYSQL_USER: test
+          MYSQL_PASSWORD: test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot || exit 1"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24.15.0
+          cache: npm
+          cache-dependency-path: server/package.json
+      - name: Install
+        working-directory: server
+        run: npm install --include=dev --no-audit --no-fund
+      - name: Prisma validate and generate
+        working-directory: server
+        env:
+          DATABASE_URL: mysql://test:test@127.0.0.1:3306/okean_smena
+        run: npx prisma validate && npx prisma generate
+      - name: Apply MySQL migration and test adapter
+        working-directory: server
+        env:
+          DATABASE_URL: mysql://test:test@127.0.0.1:3306/okean_smena
+          JWT_SECRET: test-only-secret-that-is-long-enough-for-the-test-suite
+          DB_CONNECTION_LIMIT: 3
+        run: npm run db:migrate && npm run db:check
+      - name: Syntax check
+        working-directory: server
+        run: node --check src/app.js && node --check src/server.js && node --check src/db.js && node --check scripts/beget-preflight.js && node --check public/admin.js
+      - name: Unit tests
+        working-directory: server
+        run: npm test

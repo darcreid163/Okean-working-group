@@ -1,0 +1,105 @@
+generator client {
+  provider   = "prisma-client-js"
+  engineType = "client"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+enum Role {
+  OWNER
+  MANAGER
+  EMPLOYEE
+}
+
+enum ShiftStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  REJECTED
+}
+
+model Organization {
+  id        String     @id @default(cuid())
+  name      String
+  createdAt DateTime   @default(now())
+  users     User[]
+  employees Employee[]
+  shifts    Shift[]
+  auditLogs AuditLog[]
+}
+
+model User {
+  id             String       @id @default(cuid())
+  organizationId String
+  email          String
+  passwordHash   String
+  role           Role         @default(EMPLOYEE)
+  isActive       Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  employee       Employee?
+  auditLogs      AuditLog[]   @relation("Actor")
+  @@unique([organizationId, email])
+  @@index([organizationId, role])
+}
+
+model Employee {
+  id              String       @id @default(cuid())
+  organizationId  String
+  userId          String?      @unique
+  fullName        String
+  phone           String?
+  position        String?
+  hourlyRateCents Int          @default(0)
+  isActive        Boolean      @default(true)
+  hiredAt         DateTime?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user            User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  shifts          Shift[]
+  @@index([organizationId, isActive])
+}
+
+model Shift {
+  id              String       @id @default(cuid())
+  organizationId  String
+  employeeId      String
+  workDate        DateTime
+  startedAt       DateTime?
+  endedAt         DateTime?
+  breakMinutes    Int          @default(0)
+  hourlyRateCents Int
+  amountCents     Int          @default(0)
+  note            String?      @db.VarChar(1000)
+  status          ShiftStatus  @default(DRAFT)
+  submittedAt     DateTime?
+  reviewedAt      DateTime?
+  reviewedById    String?
+  reviewComment   String?      @db.VarChar(500)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  employee        Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  @@index([organizationId, workDate])
+  @@index([organizationId, status])
+  @@index([employeeId, workDate])
+}
+
+model AuditLog {
+  id             String       @id @default(cuid())
+  organizationId String
+  actorId        String?
+  action         String
+  entityType     String
+  entityId       String?
+  metadata       Json?
+  ipAddress      String?      @db.VarChar(45)
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  actor          User?        @relation("Actor", fields: [actorId], references: [id], onDelete: SetNull)
+  @@index([organizationId, createdAt])
+}
