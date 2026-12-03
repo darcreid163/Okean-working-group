@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This document describes the WordPress-plugin foundation and the first additive authentication-storage migration. It does not claim that Workforce is ready for production or that the plugin has been installed on Okean.market.
+This document describes the WordPress-plugin foundation, additive authentication storage and the internal invitation/session lifecycle services. It does not claim that Workforce is ready for production or that the plugin has been installed on Okean.market.
 
 ## Repository location
 
@@ -44,12 +44,12 @@ Names are derived from the active WordPress table prefix; the examples below use
 | `wp_owf_departments` | Organization departments |
 | `wp_owf_audit_events` | Append-oriented security/business audit events |
 | `wp_owf_sessions` | Current opaque access/refresh token hashes, session family and revocation state |
-| `wp_owf_session_tokens` | Historical token hashes, including consumed refresh tokens, for replay detection |
+| `wp_owf_session_tokens` | Historical token hashes, including consumed refresh tokens retained through absolute session expiry, for replay detection |
 | `wp_owf_invitations` | One-time owner/employee invitation token hashes and expiry |
 | `wp_owf_password_resets` | One-time password reset token hashes and expiry |
 | `wp_owf_auth_attempts` | Hashed rate-limit buckets; no raw email or IP stored |
 
-Schema version 2 adds the four authentication tables; version 3 adds the session-token history ledger. Both are additive dbDelta changes and do not drop or rewrite earlier Workforce tables. Tokens are represented in storage by hashes, never raw credentials. The session-token ledger retains consumed refresh-token hashes so a later replay can be detected and the whole token family revoked. Session records are scoped to organization and user. The rate-limit table stores keyed bucket hashes rather than raw account or network identifiers.
+Schema version 2 adds the four authentication tables; version 3 adds the session-token history ledger. Both are additive dbDelta changes and do not drop or rewrite earlier Workforce tables. Tokens are represented in storage by hashes, never raw credentials. The session-token ledger retains consumed refresh-token hashes through the session's absolute expiry so a later replay can be detected and the whole token family revoked. Session records are scoped to organization and user. The rate-limit table stores keyed bucket hashes rather than raw account or network identifiers.
 
 The schema intentionally does not create foreign keys in dbDelta migrations. Referential integrity and organization scoping must be enforced by repository/service layers and verified with integration tests before business endpoints are exposed.
 
@@ -87,7 +87,7 @@ Implemented:
 - daily scheduled cleanup module for expired authentication rate-limit buckets, without touching business/session/audit data;
 - internal transactional first-OWNER provisioning primitive that creates an organization, invited Workforce OWNER, hashed invitation and audit event together; it is not exposed to users or operators yet;
 - transactional invitation acceptance that locks the invitation, verifies expiry/state, sets the initial password hash, activates the invited identity, consumes the token, retires other pending invitations and writes an audit event; consumed-token replay is rejected;
-- transactional session service that issues opaque access/refresh tokens, stores only token hashes, validates access tokens against active user/organization and token_version, rotates both tokens, and revokes a session family on consumed refresh-token replay;
+- transactional session service that issues opaque access/refresh tokens, stores only token hashes, validates access tokens against active user/organization and token_version, rotates both tokens, retains consumed refresh-token hashes through absolute session expiry, and revokes a session family on replay;
 - single-session logout and all-session revocation with token_version increment, token-ledger revocation and audit events;
 - password hashing/verification with Argon2id where available and explicit input-length bounds to prevent silent bcrypt truncation;
 - version-gated schema upgrades on admin/REST initialization, protected by a short-lived atomic option lock; ordinary public front-end page views do not run dbDelta;
