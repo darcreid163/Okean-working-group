@@ -117,6 +117,7 @@ cd ~/okean-workforce/server
 npm install --include=dev --no-audit --no-fund
 npm run db:generate
 npm run db:migrate
+npm run db:check
 ```
 
 Миграция создаёт структуру MySQL. Выполнять её один раз на релизе после резервной копии. Не запускать миграции автоматически при каждом старте Passenger.
