@@ -55,7 +55,23 @@ function register_rest_route( string $namespace, string $route, array $args ): v
 	);
 }
 
-class WP_REST_Request {}
+class WP_REST_Request {
+	private array $params = array();
+	private array $headers = array();
+	public function __construct( array $params = array(), array $headers = array() ) {
+		$this->params = $params;
+		$this->headers = array_change_key_case( $headers, CASE_LOWER );
+	}
+	public function get_param( string $key ) { return $this->params[ $key ] ?? null; }
+	public function get_header( string $key ) { return $this->headers[ strtolower( $key ) ] ?? ''; }
+}
+class WP_Error {
+	public function __construct( string $code, string $message, array $data = array() ) {
+		unset( $code, $message, $data );
+	}
+}
+function is_wp_error( $value ): bool { return $value instanceof WP_Error; }
+function is_email( string $email ): bool { return false !== filter_var( $email, FILTER_VALIDATE_EMAIL ); }
 class WP_REST_Response {
 	private array $data;
 	private int $status;
@@ -70,6 +86,7 @@ class WP_REST_Response {
 	public function get_status(): int {
 		return $this->status;
 	}
+	public function header( string $name, string $value ): void { unset( $name, $value ); }
 }
 
 require_once dirname( __DIR__ ) . '/okean-workforce.php';
@@ -98,12 +115,22 @@ if ( array( 'owf_cleanup_auth_attempts' ) !== ( $GLOBALS['owf_cleared_hooks'] ??
 	exit( 1 );
 }
 
-if ( 1 !== count( $GLOBALS['owf_routes'] ) ) {
-	fwrite( STDERR, "FAIL: exactly one core health route must be registered.\n" );
+if ( 6 !== count( $GLOBALS['owf_routes'] ) ) {
+	fwrite( STDERR, "FAIL: health and five authentication routes must be registered.\n" );
 	exit( 1 );
 }
 
-$route = $GLOBALS['owf_routes'][0];
+$route = null;
+foreach ( $GLOBALS['owf_routes'] as $registered_route ) {
+	if ( '/health' === $registered_route['route'] ) {
+		$route = $registered_route;
+		break;
+	}
+}
+if ( ! is_array( $route ) ) {
+	fwrite( STDERR, "FAIL: public health route is missing.\n" );
+	exit( 1 );
+}
 if ( 'okean-workforce/v1' !== $route['namespace'] || '/health' !== $route['route'] ) {
 	fwrite( STDERR, "FAIL: health route namespace/path mismatch.\n" );
 	exit( 1 );
@@ -119,4 +146,24 @@ if ( 200 !== $response->get_status() || 'ok' !== $response->get_data()['status']
 	exit( 1 );
 }
 
-echo "OK: plugin bootstrap and minimal health route contract.\n";
+$expected_auth_routes = array( '/auth/login', '/auth/refresh', '/auth/logout', '/auth/logout-all', '/auth/me' );
+foreach ( $expected_auth_routes as $auth_path ) {
+	$found = false;
+	foreach ( $GLOBALS['owf_routes'] as $registered_route ) {
+		if ( $auth_path === $registered_route['route'] ) {
+			$found = true;
+			if ( in_array( $auth_path, array( '/auth/logout', '/auth/logout-all', '/auth/me' ), true )
+				&& '__return_true' === $registered_route['args']['permission_callback'] ) {
+				fwrite( STDERR, "FAIL: protected authentication route must not be public.\n" );
+				exit( 1 );
+			}
+			break;
+		}
+	}
+	if ( ! $found ) {
+		fwrite( STDERR, "FAIL: missing authentication route " . $auth_path . ".\n" );
+		exit( 1 );
+	}
+}
+
+echo "OK: plugin bootstrap, health route and authentication route registration contract.\n";
