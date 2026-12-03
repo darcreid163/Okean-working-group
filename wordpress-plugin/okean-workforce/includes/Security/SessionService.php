@@ -202,31 +202,70 @@ final class SessionService {
 			);
 
 			if ( ! is_array( $session ) ) {
+				// Read first without locking so every refresh path locks the session
+				// row before its token-ledger row (consistent lock order).
 				$historical = $wpdb->get_row(
 					$wpdb->prepare(
 						"SELECT id, session_id, family_id, token_type, consumed_at, revoked_at
 						FROM {$tables['session_tokens']}
 						WHERE token_hash = %s
-						LIMIT 1 FOR UPDATE",
+						LIMIT 1",
 						$token_hash
 					),
 					ARRAY_A
 				);
 
-				if ( is_array( $historical ) && 'refresh' === $historical['token_type'] && null !== $historical['consumed_at'] ) {
-					$family = $wpdb->get_row(
+				if ( is_array( $historical ) && 'refresh' === $historical['token_type'] && null !== $historical['consumed_at'] && null === $historical['revoked_at'] ) {
+					$family_session = $wpdb->get_row(
 						$wpdb->prepare(
-							"SELECT organization_id, user_id FROM {$tables['sessions']} WHERE family_id = %s LIMIT 1 FOR UPDATE",
+							"SELECT id, organization_id, user_id, family_id
+							FROM {$tables['sessions']}
+							WHERE id = %s AND family_id = %s
+							LIMIT 1 FOR UPDATE",
+							(string) $historical['session_id'],
 							(string) $historical['family_id']
 						),
 						ARRAY_A
 					);
-					if ( is_array( $family ) ) {
+					$locked_token = $wpdb->get_row(
+						$wpdb->prepare(
+							"SELECT id, consumed_at, revoked_at
+							FROM {$tables['session_tokens']}
+							WHERE id = %d AND token_hash = %s
+							LIMIT 1 FOR UPDATE",
+							(int) $historical['id'],
+							$token_hash
+						),
+						ARRAY_A
+					);
+					if ( is_array( $family_session ) && is_array( $locked_token ) && null !== $locked_token['consumed_at'] && null === $locked_token['revoked_at'] ) {
 						self::revoke_family( $tables, (string) $historical['family_id'] );
-						self::audit( $tables['audit_events'], (int) $family['organization_id'], (int) $family['user_id'], 'session.refresh_reuse_detected', (string) $historical['session_id'], array() );
+						self::audit(
+							$tables['audit_events'],
+							(int) $family_session['organization_id'],
+							(int) $family_session['user_id'],
+							'session.refresh_reuse_detected',
+							(string) $family_session['id'],
+							array( 'session_id' => (string) $family_session['id'] )
+						);
 					}
 				}
 				self::commit();
+				throw new RuntimeException( 'Refresh token is invalid or expired.' );
+			}
+
+			$current_refresh = $wpdb->get_row(
+				$wpdb->prepare(
+					"SELECT id, consumed_at, revoked_at
+					FROM {$tables['session_tokens']}
+					WHERE session_id = %s AND token_hash = %s AND token_type = 'refresh'
+					LIMIT 1 FOR UPDATE",
+					(string) $session['id'],
+					$token_hash
+				),
+				ARRAY_A
+			);
+			if ( ! is_array( $current_refresh ) || null !== $current_refresh['consumed_at'] || null !== $current_refresh['revoked_at'] ) {
 				throw new RuntimeException( 'Refresh token is invalid or expired.' );
 			}
 
@@ -289,7 +328,7 @@ final class SessionService {
 				array( '%s' ),
 				array( '%s', '%s', '%s', '%s', '%s' )
 			);
-			if ( false === $old_access || 1 !== $old_refresh ) {
+			if ( 1 !== $old_access || 1 !== $old_refresh ) {
 				throw new RuntimeException( 'Refresh token is invalid or expired.' );
 			}
 
@@ -341,7 +380,7 @@ final class SessionService {
 			$session = self::lock_session( $tables['sessions'], $principal['session_id'] );
 			if ( is_array( $session ) && null === $session['revoked_at'] ) {
 				self::revoke_session( $tables, $principal['session_id'] );
-				self::audit( $tables['audit_events'], $principal['organization_id'], $principal['user_id'], 'session.revoked', $principal['session_id'], array( 'reason' => 'logout' ) );
+				self::audit( $tables['audit_events'], $principal['organization_id'], $principal['user_id'], 'session.revoked', $principal['session_id'], array( 'reason' => 'logout', 'session_id' => $principal['session_id'] ) );
 			}
 			self::commit();
 		} catch ( \Throwable $error ) {
