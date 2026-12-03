@@ -185,6 +185,53 @@ if ( ! is_array( $audit_row ) || 'organization.owner_invited' !== $audit_row['ev
 	WP_CLI::error( 'First-owner provisioning did not record its audit event.' );
 }
 
+// Accept the invitation exactly once and activate the Workforce identity.
+$initial_password = 'CI-Owner-Initial-Password-2026!';
+$accepted         = \\Okean\\Workforce\\Security\\InvitationAcceptor::accept( $provisioned['invitation_token'], $initial_password );
+if (
+	(int) $provisioned['organization_id'] !== $accepted['organization_id']
+	|| (int) $provisioned['user_id'] !== $accepted['user_id']
+	|| 'owner' !== $accepted['role']
+) {
+	WP_CLI::error( 'Invitation acceptance returned an unexpected identity.' );
+}
+
+$activated_owner = $wpdb->get_row(
+	$wpdb->prepare( "SELECT status, password_hash FROM {$wpdb->prefix}owf_users WHERE id = %d AND organization_id = %d", $provisioned['user_id'], $provisioned['organization_id'] ),
+	ARRAY_A
+);
+$consumed_invitation = $wpdb->get_row(
+	$wpdb->prepare( "SELECT consumed_at, revoked_at FROM {$wpdb->prefix}owf_invitations WHERE id = %d", $provisioned['invitation_id'] ),
+	ARRAY_A
+);
+$acceptance_audit = $wpdb->get_row(
+	$wpdb->prepare( "SELECT event_key FROM {$wpdb->prefix}owf_audit_events WHERE organization_id = %d AND actor_user_id = %d AND event_key = %s ORDER BY id DESC LIMIT 1", $provisioned['organization_id'], $provisioned['user_id'], 'organization.invitation_accepted' ),
+	ARRAY_A
+);
+if (
+	! is_array( $activated_owner )
+	|| 'active' !== $activated_owner['status']
+	|| ! \\Okean\\Workforce\\Security\\PasswordHasher::verify( $initial_password, $activated_owner['password_hash'] )
+) {
+	WP_CLI::error( 'Invitation acceptance did not activate the OWNER with the selected password.' );
+}
+if ( ! is_array( $consumed_invitation ) || empty( $consumed_invitation['consumed_at'] ) ) {
+	WP_CLI::error( 'Accepted invitation was not marked as consumed.' );
+}
+if ( ! is_array( $acceptance_audit ) || 'organization.invitation_accepted' !== $acceptance_audit['event_key'] ) {
+	WP_CLI::error( 'Invitation acceptance did not record its audit event.' );
+}
+
+$replay_rejected = false;
+try {
+	\\Okean\\Workforce\\Security\\InvitationAcceptor::accept( $provisioned['invitation_token'], $initial_password );
+} catch ( RuntimeException $exception ) {
+	$replay_rejected = true;
+}
+if ( ! $replay_rejected ) {
+	WP_CLI::error( 'A consumed invitation token must not be accepted a second time.' );
+}
+
 // A duplicate workspace slug must roll back without creating orphaned rows.
 $duplicate_rejected = false;
 try {
