@@ -1,6 +1,6 @@
 # Okean Workforce — authentication and security design
 
-Status: security design baseline. Schema version 3 provides authentication storage; opaque-token, password-hashing and keyed rate-limit identifier primitives are implemented and covered by unit tests. The database-backed rate limiter, authentication behavior, account provisioning and API endpoints are not implemented.
+Status: security design baseline. Schema version 3 provides authentication storage. Opaque-token, password-hashing and keyed rate-limit identifier primitives are implemented and covered by unit tests. The atomic database-backed rate limiter and an internal transactional first-OWNER provisioning primitive are implemented with WordPress/MySQL integration assertions. Neither is wired to a public/admin/CLI entry point yet; invitation delivery/acceptance, authentication behavior and API endpoints are not implemented.
 
 ## 1. Security objectives
 
@@ -74,6 +74,8 @@ Do not use JWT unless a later measured requirement justifies it. Opaque tokens m
 ## 5. First organization and OWNER provisioning
 
 Plugin activation must never create a default tenant or owner.
+
+Implemented internal primitive: `Okean\\Workforce\\Security\\FirstOwnerProvisioner::create()` creates an organization, a Workforce OWNER in `invited` state, a one-time invitation hash (48-hour expiry), and an audit event in one database transaction. It creates no WordPress user and stores no raw invitation token. The raw token is returned once to its PHP caller. The primitive is deliberately not exposed through REST, wp-admin or WP-CLI until invitation acceptance and secure delivery are implemented. Integration assertions verify the pending identity, token-hash match, audit record and duplicate-slug rejection.
 
 Initial provisioning is a deliberate administrator action on the WordPress site:
 - Require an authenticated WordPress administrator with manage_options capability and a valid nonce, or provide an equivalent WP-CLI command restricted to trusted server operators.
