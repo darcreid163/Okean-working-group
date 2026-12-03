@@ -1,4 +1,4 @@
-# Okean Workforce Server — foundation 0.3.0
+# Okean Workforce Server — foundation 0.4.0
 
 ## Purpose
 
@@ -78,12 +78,14 @@ Implemented:
 - version-1 organization/user/department/audit schema;
 - version-2 additive authentication storage schema (sessions, invitations, password resets and hashed rate-limit buckets);
 - version-3 session-token history ledger for refresh-token replay detection;
+- cryptographically secure opaque token generation and SHA-256 token hashing;
+- password hashing/verification with Argon2id where available and explicit input-length bounds to prevent silent bcrypt truncation;
 - non-destructive lifecycle behavior;
-- database-free module registry, schema-version/table-prefix and plugin bootstrap/health route tests;
+- database-free module registry, schema-version/table-prefix, plugin bootstrap/health route and token/password primitive tests;
 - WordPress + MySQL integration assertions for all nine Workforce tables, schema version, REST route, no WordPress employee account seeding and deactivation preservation.
 
 Not implemented:
-- password hashing/verification service and credential validation;
+- credential validation and account/session lifecycle services;
 - first organization/OWNER provisioning and invitation delivery/acceptance;
 - login, refresh rotation/reuse detection, logout and password reset endpoints;
 - session authentication middleware and centralized permissions;
