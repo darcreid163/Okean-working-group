@@ -5,12 +5,12 @@
  * Run: php tests/run.php
  */
 
-define( 'ABSPATH', __DIR__ . '/' );
-define( 'OWF_PATH', dirname( __DIR__ ) . '/' );
-
 use Okean\Workforce\Contracts\ModuleInterface;
 use Okean\Workforce\Core\ModuleRegistry;
 use Okean\Workforce\Database\Schema;
+
+define( 'ABSPATH', __DIR__ . '/' );
+define( 'OWF_PATH', dirname( __DIR__ ) . '/' );
 
 require_once OWF_PATH . 'includes/Contracts/ModuleInterface.php';
 require_once OWF_PATH . 'includes/Core/ModuleRegistry.php';
