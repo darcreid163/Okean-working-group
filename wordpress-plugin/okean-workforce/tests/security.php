@@ -165,6 +165,7 @@ $manager = array( 'organization_id' => 10, 'user_id' => 2, 'role' => AccessPolic
 $employee = array( 'organization_id' => 10, 'user_id' => 3, 'role' => AccessPolicy::ROLE_EMPLOYEE );
 
 $policy_checks = array(
+	'role constants match persisted lowercase values' => 'owner' === AccessPolicy::ROLE_OWNER && 'manager' === AccessPolicy::ROLE_MANAGER && 'employee' === AccessPolicy::ROLE_EMPLOYEE,
 	'OWNER may access own organization' => AccessPolicy::can_access_organization( $owner, 10 ),
 	'cross-tenant organization access is denied' => ! AccessPolicy::can_access_organization( $owner, 11 ),
 	'OWNER may manage OWNER' => AccessPolicy::can_manage_role( $owner, AccessPolicy::ROLE_OWNER ),
