@@ -10,17 +10,21 @@ $expected_suffixes = array(
 	'owf_users',
 	'owf_departments',
 	'owf_audit_events',
+	'owf_sessions',
+	'owf_invitations',
+	'owf_password_resets',
+	'owf_auth_attempts',
 );
 
 foreach ( $expected_suffixes as $suffix ) {
-	$table  = $wpdb->prefix . $suffix;
-	$found  = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) );
+	$table = $wpdb->prefix . $suffix;
+	$found = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) );
 	if ( $table !== $found ) {
 		WP_CLI::error( 'Missing Workforce-owned table: ' . $suffix );
 	}
 }
 
-if ( '1' !== (string) get_option( 'owf_schema_version', '0' ) ) {
+if ( '2' !== (string) get_option( 'owf_schema_version', '0' ) ) {
 	WP_CLI::error( 'Unexpected Workforce schema version.' );
 }
 
