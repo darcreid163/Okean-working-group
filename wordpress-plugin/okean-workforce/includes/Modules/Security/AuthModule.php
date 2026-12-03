@@ -214,8 +214,13 @@ final class AuthModule implements ModuleInterface {
 		try {
 			SessionService::logout( self::bearer_token( $request ) );
 			return new WP_REST_Response( array( 'status' => 'logged_out' ), 200 );
+		} catch ( RuntimeException $error ) {
+			if ( 'Authentication required.' === $error->getMessage() ) {
+				return new WP_Error( 'owf_auth_required', 'Authentication is required.', array( 'status' => 401 ) );
+			}
+			return new WP_Error( 'owf_auth_unavailable', 'Session could not be revoked. Try again.', array( 'status' => 503 ) );
 		} catch ( \Throwable $error ) {
-			return new WP_Error( 'owf_auth_required', 'Authentication is required.', array( 'status' => 401 ) );
+			return new WP_Error( 'owf_auth_unavailable', 'Session could not be revoked. Try again.', array( 'status' => 503 ) );
 		}
 	}
 
@@ -294,8 +299,13 @@ final class AuthModule implements ModuleInterface {
 	private static function principal( WP_REST_Request $request ) {
 		try {
 			return SessionService::authenticate( self::bearer_token( $request ) );
-		} catch ( \Throwable $error ) {
+		} catch ( RuntimeException $error ) {
+			if ( 'Authentication service unavailable.' === $error->getMessage() ) {
+				return new WP_Error( 'owf_auth_unavailable', 'Authentication is temporarily unavailable.', array( 'status' => 503 ) );
+			}
 			return new WP_Error( 'owf_auth_required', 'Authentication is required.', array( 'status' => 401 ) );
+		} catch ( \Throwable $error ) {
+			return new WP_Error( 'owf_auth_unavailable', 'Authentication is temporarily unavailable.', array( 'status' => 503 ) );
 		}
 	}
 
