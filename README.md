@@ -1,40 +1,34 @@
 # Okean Workforce — СМЕНА
 
-Мобильное приложение работников Okean и веб-кабинет руководителя.
+Мобильное приложение работников Okean и модульная система управления персоналом.
 
-## Архитектура
+## Основная архитектура
 
-- Android employee app: Capacitor 7, application ID `com.okean.smena`.
-- Backend: Node.js 24 + Express 5 + Prisma ORM 7.
-- Database: MySQL 8.0 (целевой вариант для Beget virtual hosting).
-- Manager cabinet: `https://hr.okean.market/admin/`.
-- API: `https://hr.okean.market/api/*`; roles OWNER, MANAGER, EMPLOYEE.
-- Shift workflow: DRAFT → SUBMITTED → APPROVED / REJECTED.
+**Утверждена владельцем проекта 2026-12-03:** Okean Workforce Server — отдельный WordPress-плагин на существующем сайте `okean.market`. Он предоставляет собственный REST API, таблицы MySQL, авторизацию, роли, бизнес-логику, аудит и синхронизацию Android.
 
-## Размещение
+- Сервер: отдельный WordPress-плагин **Okean Workforce Server**.
+- API namespace: `/wp-json/okean-workforce/v1/`.
+- Кабинет руководителя: отдельный **Okean Workforce Cabinet**, работающий через API.
+- Android: **СМЕНА**, Capacitor 7, application ID `com.okean.smena`.
+- Хранилище: собственные таблицы Workforce в MySQL; не использовать таблицы WooCommerce/WordPress как хранилище смен.
+- Транспорт: HTTPS.
+- Развитие: дополнительные функции реализуются отдельными модулями плагина.
 
-- Hosting: обычный виртуальный хостинг Beget (Passenger + MySQL).
-- Subdomain: `hr.okean.market`.
-- Развёртывание: [docs/BEGET-DEPLOYMENT.md](docs/BEGET-DEPLOYMENT.md).
-- Контракт будущей мобильной синхронизации: [docs/MOBILE-SYNC-CONTRACT.md](docs/MOBILE-SYNC-CONTRACT.md).
+Полная спецификация: [docs/WORKFORCE-ARCHITECTURE.md](docs/WORKFORCE-ARCHITECTURE.md).
 
-## Локальная разработка backend
+## Принципы
 
-Подробные команды и профиль Docker + MySQL: [server/README.md](server/README.md).
+- Не вмешиваться в существующую работу магазина Okean.market.
+- Не использовать WordPress Admin аккаунты или WooCommerce customer accounts для сотрудников.
+- Изоляция данных по организации и роли на каждом API endpoint.
+- Разделять согласование смены (`review_status`) и оплату (`payment_status`).
+- Поддерживать локальную работу Android без сети, идемпотентную синхронизацию и разрешение конфликтов.
+- Не зависеть от WP AI Admin, внешних AI-моделей и платных API.
+- Не устанавливать на production до staging-проверок, резервного копирования и проверки восстановления.
 
-```bash
-cd server
-cp .env.example .env
-# Replace local-only placeholders and secrets
-docker compose up -d db
-docker compose build api
-docker compose run --rm api npm run db:migrate
-docker compose up -d api
-```
+## Существующий Node.js прототип
 
-Open `http://localhost:3000/admin/`.
-
-**Важно:** Docker Compose предназначен для локальной разработки. На виртуальном хостинге Beget используется Passenger и MySQL, предоставленный панелью. Не открывать базу данных публично и не менять document root существующего `okean.market`.
+В репозитории сохранён ранее подготовленный Node.js/Express + Prisma + MySQL backend и Beget Passenger runbook. После утверждения архитектуры 2026-12-03 этот вариант **не является основной production-архитектурой**. Код и PR сохраняются как технический прототип/референс; не развёртывать его на production и не удалять без отдельного решения.
 
 ## Android build
 
@@ -45,15 +39,16 @@ cd android
 ./gradlew assembleDebug
 ```
 
-Для всех опубликованных обновлений сохранять одну и ту же release-подпись и application ID `com.okean.smena`. Подробности подписания — в [SECURITY.md](SECURITY.md).
+Для опубликованных обновлений сохранять application ID `com.okean.smena` и одну и ту же release signing key. Подробности подписания — в [SECURITY.md](SECURITY.md).
 
 ## Текущий статус
 
-- Первый backend и кабинет руководителя добавлены в feature branch.
-- Код адаптирован под MySQL/Passenger для обычного виртуального хостинга Beget.
-- CI дополнен проверкой реальной MySQL 8 миграции и соединения.
-- Android-приложение пока остаётся локальным журналом: мобильный вход и синхронизация с API ещё не реализованы.
-- Сервер ещё не развернут на живом аккаунте Beget.
-- Перед реальными сотрудниками обязательны staging, интеграционные тесты, проверка ролей/изоляции, резервного копирования и восстановления.
+- Android-приложение пока остаётся локальным журналом; мобильная авторизация и синхронизация с сервером ещё не реализованы.
+- Утверждена новая основная архитектура WordPress-плагина; реализация самого плагина ещё не начата.
+- Существующий Node.js backend не развернут на Beget и оставлен в репозитории как прототип.
+- Перед включением на рабочем сайте обязательны staging, интеграционные тесты, проверка ролей/изоляции, резервного копирования и восстановления.
 
-Следующие этапы — [HR platform roadmap](docs/HR-PLATFORM-ROADMAP.md).
+## Исторические материалы
+
+- [Старая инструкция Beget/Passenger для Node.js прототипа](docs/BEGET-DEPLOYMENT.md).
+- [Предыдущий контракт Android ↔ Node.js API](docs/MOBILE-SYNC-CONTRACT.md) — использовать как источник фактической модели мобильного журнала, но обновить целевой API-контракт под WordPress-плагин.
