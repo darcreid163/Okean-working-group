@@ -164,13 +164,16 @@ final class AuthModule implements ModuleInterface {
 					throw new RuntimeException( 'Password maintenance failed.' );
 				}
 			}
-			$wpdb->update(
+			$last_login_updated = $wpdb->update(
 				$tables['users'],
 				array( 'last_login_at' => gmdate( 'Y-m-d H:i:s' ) ),
 				array( 'id' => (int) $user['id'], 'organization_id' => (int) $user['organization_id'] ),
 				array( '%s' ),
 				array( '%d', '%d' )
 			);
+			if ( false === $last_login_updated ) {
+				throw new RuntimeException( 'Login timestamp maintenance failed.' );
+			}
 			$session = SessionService::issue(
 				(int) $user['organization_id'],
 				(int) $user['id'],
@@ -236,6 +239,7 @@ final class AuthModule implements ModuleInterface {
 			return $principal;
 		}
 		$tables = Schema::tables();
+		$wpdb->last_error = '';
 		$row = $wpdb->get_row(
 			$wpdb->prepare(
 				"SELECT u.id, u.email, u.display_name, u.role, o.id AS organization_id,
@@ -249,6 +253,9 @@ final class AuthModule implements ModuleInterface {
 			),
 			ARRAY_A
 		);
+		if ( ! empty( $wpdb->last_error ) ) {
+			return new WP_Error( 'owf_auth_unavailable', 'Authentication is temporarily unavailable.', array( 'status' => 503 ) );
+		}
 		if ( ! is_array( $row ) ) {
 			return new WP_Error( 'owf_auth_required', 'Authentication is required.', array( 'status' => 401 ) );
 		}
