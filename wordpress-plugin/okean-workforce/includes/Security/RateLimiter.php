@@ -17,6 +17,35 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 final class RateLimiter {
 	/**
+	 * Delete a bounded batch of expired rate-limit buckets.
+	 *
+	 * Only ephemeral authentication counters are removed; user, invitation,
+	 * session and audit records are never touched by this maintenance method.
+	 */
+	public static function cleanup_expired( int $limit = 500 ): int {
+		global $wpdb;
+
+		if ( $limit < 1 || $limit > 5000 ) {
+			throw new InvalidArgumentException( 'Invalid rate-limit cleanup batch size.' );
+		}
+
+		$table = Schema::tables()['auth_attempts'];
+		$now   = gmdate( 'Y-m-d H:i:s' );
+		$sql   = $wpdb->prepare(
+			"DELETE FROM {$table} WHERE expires_at < %s ORDER BY expires_at ASC LIMIT %d",
+			$now,
+			$limit
+		);
+		$deleted = $wpdb->query( $sql );
+
+		if ( false === $deleted ) {
+			throw new RuntimeException( 'Rate-limit cleanup is temporarily unavailable.' );
+		}
+
+		return (int) $deleted;
+	}
+
+	/**
 	 * Consume one attempt from a scope/identifier bucket.
 	 *
 	 * This method fails closed by throwing when the database cannot enforce the
