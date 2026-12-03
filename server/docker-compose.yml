@@ -1,29 +1,31 @@
 services:
   db:
-    image: postgres:17-alpine
+    image: mysql:8.0
     restart: unless-stopped
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
     environment:
-      POSTGRES_DB: okean_smena
-      POSTGRES_USER: okean_smena
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-okean_smena}
+      MYSQL_USER: ${MYSQL_USER:-okean_smena}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - mysql_data:/var/lib/mysql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U okean_smena -d okean_smena"]
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p$$MYSQL_ROOT_PASSWORD --silent"]
       interval: 10s
       timeout: 5s
-      retries: 5
+      retries: 10
   api:
     build: .
     restart: unless-stopped
     env_file: .env
     environment:
-      DATABASE_URL: postgresql://okean_smena:${POSTGRES_PASSWORD}@db:5432/okean_smena?schema=public
-      PORT: 8080
+      DATABASE_URL: mysql://${MYSQL_USER:-okean_smena}:${MYSQL_PASSWORD}@db:3306/${MYSQL_DATABASE:-okean_smena}
+      PORT: 3000
     depends_on:
       db:
         condition: service_healthy
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:3000:3000"
 volumes:
-  postgres_data:
+  mysql_data:
