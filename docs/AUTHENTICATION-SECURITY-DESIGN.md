@@ -1,6 +1,6 @@
 # Okean Workforce — authentication and security design
 
-Status: security design baseline. Schema version 3 provides authentication storage. Opaque-token, password-hashing and keyed rate-limit identifier primitives are implemented and covered by unit tests. The atomic database-backed rate limiter, transactional first-OWNER provisioning primitive and transactional one-time invitation acceptance are implemented with WordPress/MySQL integration assertions. Provisioning and acceptance are not wired to public/admin/CLI/API entry points; invitation delivery, session issuance, login and other authentication endpoints are not implemented.
+Status: security design baseline. Schema version 3 provides authentication storage. Opaque-token, password-hashing and keyed rate-limit identifier primitives are implemented and covered by unit tests. The atomic database-backed rate limiter, transactional first-OWNER provisioning primitive, transactional one-time invitation acceptance and internal session lifecycle service are implemented. Integration assertions now cover invitation and session lifecycle behavior. Provisioning, invitation acceptance and session operations are not wired to public/admin/CLI/REST entry points; invitation delivery, login and other authentication endpoints are not implemented.
 
 ## 1. Security objectives
 
@@ -42,15 +42,15 @@ Implemented primitive: `Okean\\Workforce\\Security\\PasswordHasher` uses Argon2i
 
 ## 4. Sessions and token lifecycle
 
-Implemented primitive: `Okean\\Workforce\\Security\\Token` issues 256-bit random opaque values and returns a SHA-256 hash for persistence. `matches()` validates the stored hash format and uses constant-time comparison. The raw token must only be returned once and must never be logged. Session storage includes a token ledger so consumed refresh-token hashes can be recognized during replay detection. No session issuance or refresh service is implemented yet.
+Implemented services: `Okean\\Workforce\\Security\\Token` issues 256-bit random opaque values and returns a SHA-256 hash for persistence. `Okean\\Workforce\\Security\\SessionService` creates sessions with 15-minute access tokens, 30-day refresh idle expiry and 90-day absolute session lifetime; stores only token hashes; validates access tokens against the active organization, user and token_version; rotates access and refresh tokens transactionally; detects consumed refresh-token reuse and revokes the whole session family; supports current-session logout and logout-all with token_version increment. Raw tokens are returned only to the caller once and are never logged. The service is internal only; no auth REST endpoint or invitation-to-session integration exists yet.
 
 Use opaque random credentials generated with a cryptographically secure random source (at least 32 random bytes per token). Store only SHA-256 hashes of tokens in the database; compare hashes using constant-time comparison where applicable.
 
-Proposed defaults (configurable server-side, not client-controlled):
+Implemented server-side defaults (not client-controlled):
 - Access token lifetime: 15 minutes.
 - Refresh token idle lifetime: 30 days.
-- Refresh token absolute family lifetime: 90 days.
-- One refresh token per active session; rotate on every successful refresh.
+- Refresh token absolute session lifetime: 90 days.
+- One current refresh token per session; rotate on every successful refresh.
 
 Each session belongs to exactly one organization and user and records:
 - session ID and refresh-token family ID;
@@ -61,13 +61,13 @@ Each session belongs to exactly one organization and user and records:
 - created_at, last_used_at, revoked_at;
 - optional non-sensitive device label and hashed client metadata.
 
-Refresh rotation must be transactional:
-1. Lock and load the session/family row.
-2. Validate the presented refresh-token hash, expiry, revocation state, user status and token_version.
-3. Replace the refresh token hash and access token hash and advance expiry metadata.
-4. Commit before returning the new credentials.
+Refresh rotation is implemented transactionally:
+1. Lock and load the session row.
+2. Validate the current refresh-token ledger record, expiry, revocation state, user status, organization status and token_version.
+3. Mark the previous access token revoked and previous refresh token consumed; replace both current hashes and advance idle expiry without exceeding the absolute expiry.
+4. Store the new token hashes in the session ledger and commit before returning new credentials.
 
-If a previously rotated refresh token is presented again, treat it as reuse: revoke the entire token family, record a security audit event, and require a fresh sign-in. Logout revokes the current session. “Log out all devices”, password reset, account disablement, and role/security changes revoke affected sessions and/or increment token_version.
+If a previously rotated refresh token is presented again, the implemented service revokes the entire token family and records a security audit event. Logout revokes the current session. Logout-all revokes every session for the organization/user pair, marks their ledger tokens revoked and increments token_version. Password reset, account disablement and role/security changes still need to call the same revocation primitive as part of their future workflows.
 
 Do not use JWT unless a later measured requirement justifies it. Opaque tokens make revocation and tenant scoping simpler for this first-party system.
 
@@ -76,7 +76,10 @@ Do not use JWT unless a later measured requirement justifies it. Opaque tokens m
 Plugin activation must never create a default tenant or owner.
 
 Implemented internal primitives:
-- `Okean\\Workforce\\Security\\FirstOwnerProvisioner::create()` creates an organization, a Workforce OWNER in `invited` state, a one-time invitation hash (48-hour expiry), and an audit event in one database transaction. It creates no WordPress user and stores no raw invitation token.\n- `Okean\\Workforce\\Security\\InvitationAcceptor::accept()` locks and validates a pending invitation, sets the initial password hash, activates the invited Workforce identity, consumes the token, retires other pending invitations for that identity and records an audit event in one transaction. A consumed token cannot be replayed.\n\nBoth primitives are internal only. Provisioning and acceptance are deliberately not exposed through REST, wp-admin or WP-CLI until a protected operator entry point, secure mail delivery and the complete session-issuance flow are ready. Integration assertions cover pending state, token-hash match, activation, password verification, consumed state, replay rejection, audit records and duplicate-slug rejection.
+- `Okean\\Workforce\\Security\\FirstOwnerProvisioner::create()` creates an organization, a Workforce OWNER in `invited` state, a one-time invitation hash (48-hour expiry), and an audit event in one database transaction. It creates no WordPress user and stores no raw invitation token.
+- `Okean\\Workforce\\Security\\InvitationAcceptor::accept()` locks and validates a pending invitation, sets the initial password hash, activates the invited Workforce identity, consumes the token, retires other pending invitations for that identity and records an audit event in one transaction. A consumed token cannot be replayed.
+
+The provisioning and acceptance primitives are internal only. Provisioning and acceptance are deliberately not exposed through REST, wp-admin or WP-CLI until a protected operator entry point, secure mail delivery and integration with initial session issuance are ready. The session lifecycle service is also internal and has no public REST route. Integration assertions cover pending state, token-hash match, activation, password verification, consumed state, replay rejection, audit records and duplicate-slug rejection.
 
 Initial provisioning is a deliberate administrator action on the WordPress site:
 - Require an authenticated WordPress administrator with manage_options capability and a valid nonce, or provide an equivalent WP-CLI command restricted to trusted server operators.
@@ -85,7 +88,7 @@ Initial provisioning is a deliberate administrator action on the WordPress site:
 - Generate a cryptographically random, single-use invitation token; store only its hash and expiry.
 - Send the invitation URL to the intended owner through the configured mail transport. The raw token must not be stored in options, logs, audit events, or displayed again after dispatch.
 - The owner sets their own password through the invitation acceptance flow.
-- Invitation acceptance atomically consumes the token, activates the owner, sets the password hash and records the audit event. Initial session issuance is not yet implemented and must be completed before the flow is exposed to users.
+- Invitation acceptance atomically consumes the token, activates the owner, sets the password hash and records the audit event. The session service now exists, but invitation acceptance does not yet create the initial session; that integration must be completed before the flow is exposed to users.
 - Expired or consumed invitations cannot be reused. Resend creates a new token and invalidates the previous one.
 
 The provisioning action must be idempotency-protected to prevent accidental duplicate organizations or multiple initial owners. Any exceptional owner recovery must be an explicit, audited administrator operation.
@@ -96,15 +99,15 @@ Base namespace: /wp-json/okean-workforce/v1/
 
 Public, rate-limited:
 - POST /auth/login
-- POST /auth/refresh
+- POST /auth/refresh (session service exists; route not registered)
 - POST /auth/invitations/accept (not yet registered; internal acceptance service only)
 - POST /auth/password/forgot
 - POST /auth/password/reset
 - GET /health (existing minimal endpoint)
 
 Authenticated:
-- POST /auth/logout
-- POST /auth/logout-all
+- POST /auth/logout (session service exists; route not registered)
+- POST /auth/logout-all (session service exists; route not registered)
 - GET /auth/me
 - POST /auth/password/change
 
@@ -161,7 +164,7 @@ Add indexes for token-hash lookup, family revocation, organization/user session 
 2. Add additive schema migration and fresh-install/upgrade tests.
 3. Implement secure token and password primitives with unit tests.
 4. Implement protected invitation/first-owner provisioning entry point and secure delivery; acceptance service and single-use replay test are implemented, but expiry/transport/API integration remain to be tested.
-5. Implement login, refresh rotation/reuse detection, logout, logout-all and /me.
+5. Implement login and auth REST endpoints, connect invitation acceptance to initial session issuance, and implement /me.
 6. Add rate-limit tests and generic error/timing review.
 7. Add two-tenant authorization integration tests before any business endpoints.
 8. Add Android secure token storage and cabinet cookie/CSRF design before client authentication is enabled.
