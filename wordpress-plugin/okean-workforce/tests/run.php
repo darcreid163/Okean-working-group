@@ -79,7 +79,7 @@ if ( $expected_tables !== $tables ) {
 
 Schema::maybe_upgrade();
 if ( isset( $GLOBALS['owf_test_options']['owf_schema_upgrade_lock'] ) ) {
-	fwrite( STDERR, "FAIL: current schema must not acquire an upgrade lock.\\n" );
+	fwrite( STDERR, "FAIL: current schema must not acquire an upgrade lock.\n" );
 	exit( 1 );
 }
 
