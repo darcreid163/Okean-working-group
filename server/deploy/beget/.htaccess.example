@@ -1,0 +1,6 @@
+# Copy into the dedicated hr.okean.market document root (.htaccess).
+# Replace USER and paths with the actual values from the Beget account.
+PassengerNodejs /home/USER/.local/bin/node
+PassengerAppRoot /home/USER/okean-workforce/server
+PassengerAppType node
+PassengerStartupFile src/server.js
