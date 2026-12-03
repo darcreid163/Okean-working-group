@@ -79,11 +79,13 @@ Implemented:
 - version-2 additive authentication storage schema (sessions, invitations, password resets and hashed rate-limit buckets);
 - version-3 session-token history ledger for refresh-token replay detection;
 - cryptographically secure opaque token generation and SHA-256 token hashing;
+- scope-separated HMAC-SHA-256 rate-limit bucket identifiers derived from the WordPress auth salt;
+- atomic MySQL rate-limit counter/window/block service with fail-closed storage errors;
 - password hashing/verification with Argon2id where available and explicit input-length bounds to prevent silent bcrypt truncation;
 - version-gated schema upgrades on admin/REST initialization, protected by a short-lived atomic option lock; ordinary public front-end page views do not run dbDelta;
 - non-destructive lifecycle behavior;
-- database-free module registry, schema-version/table-prefix, plugin bootstrap/health route and token/password primitive tests;
-- WordPress + MySQL integration assertions for all nine Workforce tables, schema version, REST route, no WordPress employee account seeding and deactivation preservation.
+- database-free module registry, schema-version/table-prefix, plugin bootstrap/health route and token/password/rate-limit primitive tests;
+- WordPress + MySQL integration assertions for all nine Workforce tables, v1-to-v3 additive upgrade, REST route, no WordPress employee account seeding, deactivation preservation and rate-limit threshold/block-expiry behavior.
 
 Not implemented:
 - credential validation and account/session lifecycle services;
@@ -100,10 +102,10 @@ Not implemented:
 ## Next engineering gate
 
 1. Obtain a successful current-head WordPress + MySQL integration CI run. The latest observed workflow runs currently report failure without exposing job details; do not treat CI as passed.
-2. Add schema upgrade tests from version 1 through version 3, not just fresh-install tests.
-3. Implement password/session primitives and test token entropy, hashing, expiry, rotation, replay detection and revocation.
-4. Implement administrator-protected organization/first-OWNER invitation provisioning.
+2. Confirm the new v1-to-v3 schema-upgrade and MySQL rate-limit integration tests on a successful CI run.
+3. Implement administrator-protected organization/first-OWNER invitation provisioning.
+4. Implement password/session lifecycle services and test expiry, rotation, replay detection and revocation.
 5. Implement centralized permission checks and two-tenant isolation fixtures before business endpoints.
-6. Standardize API errors, request validation and shared rate limiting.
+6. Wire rate limiting into login, refresh, invitation and password-reset endpoints; add bounded cleanup for expired buckets.
 7. Complete Android Keystore token storage and manager-cabinet cookie/CSRF handling before enabling client sign-in.
 8. Pass staging acceptance on a disposable environment.
