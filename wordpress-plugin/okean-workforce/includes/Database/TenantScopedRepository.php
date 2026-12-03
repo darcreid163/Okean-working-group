@@ -100,7 +100,7 @@ abstract class TenantScopedRepository {
 	}
 
 	/**
-	 * Insert a row and always overwrite any caller-supplied tenant identifier.
+	 * Insert a row with tenant scope taken only from the authenticated principal.
 	 */
 	public function insert( array $data ): int {
 		global $wpdb;
@@ -138,6 +138,7 @@ abstract class TenantScopedRepository {
 		}
 
 		$wpdb->last_error = '';
+		$wpdb->last_error = '';
 		$updated = $wpdb->update(
 			$this->table,
 			$values,
@@ -159,6 +160,7 @@ abstract class TenantScopedRepository {
 			return 0;
 		}
 
+		$wpdb->last_error = '';
 		$wpdb->last_error = '';
 		$deleted = $wpdb->delete(
 			$this->table,
