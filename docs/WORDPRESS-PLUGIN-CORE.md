@@ -80,6 +80,7 @@ Implemented:
 - version-3 session-token history ledger for refresh-token replay detection;
 - cryptographically secure opaque token generation and SHA-256 token hashing;
 - password hashing/verification with Argon2id where available and explicit input-length bounds to prevent silent bcrypt truncation;
+- version-gated schema upgrades on admin/REST initialization, protected by a short-lived atomic option lock; ordinary public front-end page views do not run dbDelta;
 - non-destructive lifecycle behavior;
 - database-free module registry, schema-version/table-prefix, plugin bootstrap/health route and token/password primitive tests;
 - WordPress + MySQL integration assertions for all nine Workforce tables, schema version, REST route, no WordPress employee account seeding and deactivation preservation.
