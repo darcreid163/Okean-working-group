@@ -299,6 +299,31 @@ if (
 }
 
 $rotated_session = \Okean\Workforce\Security\SessionService::refresh( $session_one['refresh_token'] );
+$rotated_old_tokens = $wpdb->get_results(
+	$wpdb->prepare(
+		"SELECT token_type, consumed_at, revoked_at
+		FROM {$wpdb->prefix}owf_session_tokens
+		WHERE session_id = %s AND token_hash IN (%s, %s)",
+		$session_one['session_id'],
+		\Okean\Workforce\Security\Token::hash( $session_one['access_token'] ),
+		\Okean\Workforce\Security\Token::hash( $session_one['refresh_token'] )
+	),
+	ARRAY_A
+);
+$old_access_ledger_ok = false;
+$old_refresh_ledger_ok = false;
+foreach ( $rotated_old_tokens as $old_token_row ) {
+	if ( 'access' === $old_token_row['token_type'] && null !== $old_token_row['revoked_at'] ) {
+		$old_access_ledger_ok = true;
+	}
+	if ( 'refresh' === $old_token_row['token_type'] && null !== $old_token_row['consumed_at'] ) {
+		$old_refresh_ledger_ok = true;
+	}
+}
+if ( ! $old_access_ledger_ok || ! $old_refresh_ledger_ok ) {
+	WP_CLI::error( 'Refresh rotation must revoke the old access token and consume the old refresh token.' );
+}
+
 $old_access_rejected = false;
 try {
 	\Okean\Workforce\Security\SessionService::authenticate( $session_one['access_token'] );
