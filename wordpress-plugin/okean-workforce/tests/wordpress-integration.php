@@ -357,6 +357,62 @@ $tenant_two = \Okean\Workforce\Security\FirstOwnerProvisioner::create(
 );
 \Okean\Workforce\Security\InvitationAcceptor::accept( $tenant_two['invitation_token'], $tenant_two_password );
 
+// Verify department repository queries and writes cannot cross tenant boundaries.
+$tenant_one_department_repo = new \Okean\Workforce\Database\DepartmentRepository(
+	array(
+		'organization_id' => (int) $provisioned['organization_id'],
+		'user_id' => (int) $provisioned['user_id'],
+		'role' => 'owner',
+	)
+);
+$tenant_two_department_repo = new \Okean\Workforce\Database\DepartmentRepository(
+	array(
+		'organization_id' => (int) $tenant_two['organization_id'],
+		'user_id' => (int) $tenant_two['user_id'],
+		'role' => 'owner',
+	)
+);
+$tenant_one_department_id = $tenant_one_department_repo->insert(
+	array(
+		'name' => 'Tenant One CI Department',
+		'status' => 'active',
+	)
+);
+if ( ! is_array( $tenant_one_department_repo->find_by_id( $tenant_one_department_id ) ) ) {
+	WP_CLI::error( 'Tenant-one repository could not read its own department.' );
+}
+if ( null !== $tenant_two_department_repo->find_by_id( $tenant_one_department_id ) ) {
+	WP_CLI::error( 'Tenant-two repository must not read a tenant-one department.' );
+}
+if ( 1 !== count( $tenant_one_department_repo->find_many( 100, 0 ) ) || 0 !== count( $tenant_two_department_repo->find_many( 100, 0 ) ) ) {
+	WP_CLI::error( 'Department list queries must remain organization-scoped.' );
+}
+if ( 0 !== $tenant_two_department_repo->update( $tenant_one_department_id, array( 'name' => 'Cross-tenant mutation' ) ) ) {
+	WP_CLI::error( 'Tenant-two repository must not update a tenant-one department.' );
+}
+if ( 0 !== $tenant_two_department_repo->delete( $tenant_one_department_id ) ) {
+	WP_CLI::error( 'Tenant-two repository must not delete a tenant-one department.' );
+}
+$tenant_override_rejected = false;
+try {
+	$tenant_one_department_repo->insert(
+		array(
+			'name' => 'Forged tenant department',
+			'status' => 'active',
+			'organization_id' => (int) $tenant_two['organization_id'],
+		)
+	);
+} catch ( InvalidArgumentException $exception ) {
+	$tenant_override_rejected = true;
+}
+if ( ! $tenant_override_rejected ) {
+	WP_CLI::error( 'Repository must reject caller-supplied organization_id.' );
+}
+if ( 1 !== $tenant_one_department_repo->delete( $tenant_one_department_id ) ) {
+	WP_CLI::error( 'Could not clean up tenant-one department repository fixture.' );
+}
+
+
 $tenant_two_login = new WP_REST_Request( 'POST', '/okean-workforce/v1/auth/login' );
 $tenant_two_login->set_param( 'organization_slug', $tenant_two_slug );
 $tenant_two_login->set_param( 'email', $owner_row['email'] );
