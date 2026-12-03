@@ -57,7 +57,6 @@ export function createApp({ prisma = new PrismaClient(), jwtSecret = process.env
     organizationId: req.orgId, actorId: req.user?.id, action, entityType, entityId,
     metadata, ipAddress: req.ip
   }});
-  const employeeScope = req.user.role === "EMPLOYEE" ? { id: req.user.employee?.id || "__none__" } : {};
 
   app.get("/api/health", (_req, res) => res.json({ ok: true, service: "okean-smena-api", version: "1.0.0" }));
   app.post("/api/auth/login", async (req, res) => {
