@@ -1,22 +1,31 @@
 # Okean Working Group — СМЕНА
 
-Мобильное приложение «СМЕНА» для локального учёта смен, ставок, выплат, целей и планирования заработка.
+Мобильное приложение работников Okean и веб-кабинет руководителя.
 
-## Текущая архитектура
+## Архитектура
 
-- Исходный интерфейс: `index.html` (HTML/CSS/JavaScript, перенесён из предоставленного макета).
-- Android container: Capacitor 7, application ID `com.okean.smena`.
-- Данные: локальное хранилище браузера/WebView; приложение работает без обязательного подключения к серверу.
-- PWA: manifest + service worker для установки и офлайн-кеша в браузере.
-- Android CI: GitHub Actions собирает APK. До настройки постоянного ключа собирается debug APK; после добавления четырёх signing secrets — signed release APK.
+- Android employee app: Capacitor 7, application ID `com.okean.smena`.
+- Backend: Node.js 22 + Express 5 + Prisma 6.
+- Database: PostgreSQL 17.
+- Manager cabinet: `https://<your-host>/admin/` (served by backend).
+- API: `/api/*`; roles OWNER, MANAGER, EMPLOYEE.
+- Shift workflow: DRAFT → SUBMITTED → APPROVED / REJECTED.
+- CI: Android APK workflow and Backend checks workflow.
 
-## Требования
+## Backend quick start
 
-- Node.js 22+
-- Java 21
-- Android SDK (для локальной Android-сборки)
+```bash
+cd server
+cp .env.example .env
+# Replace all placeholder secrets before starting
+docker compose up -d --build
+```
 
-## Локальная сборка
+Open `http://localhost:8080/admin/`. The initial OWNER account is created once from BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_PASSWORD. Remove bootstrap credentials after the first successful startup. See [server/README.md](server/README.md) for deployment and API details.
+
+**Do not expose PostgreSQL or port 8080 directly to the public internet.** Deploy behind HTTPS reverse proxy, set an exact CORS_ORIGIN, configure firewall and encrypted backups. Do not commit .env, production data, keystores or credentials.
+
+## Android build
 
 ```bash
 npm install
@@ -25,20 +34,10 @@ cd android
 ./gradlew assembleDebug
 ```
 
-После первой генерации Android-проекта синхронизация веб-части выполняется командой `npm run android:sync`.
+Use the same release keystore for every published update. Never change `com.okean.smena`. Signing setup is documented in [SECURITY.md](SECURITY.md).
 
-## Постоянная подпись Android
+## Current delivery status
 
-См. [SECURITY.md](SECURITY.md). Не меняйте `com.okean.smena` и не создавайте новый keystore для обновлений существующих установок. Ключ хранится вне Git и подключается через GitHub Actions secrets.
+The first server/cabinet slice is implemented on the feature branch. The Android app still operates as its original local-first journal and is **not yet connected to this API**. Mobile login, secure Android token storage, offline sync queue, conflict handling and end-to-end tests are required before employees can use the shared workspace. The backend is deployable but has not been deployed to a live Okean host.
 
-## Важные ограничения текущей версии
-
-Это персональный офлайн-журнал сотрудника, а не система табелирования с сервером работодателя. Данные не передаются руководителю и не синхронизируются между устройствами. Для этого потребуется отдельный защищённый backend, учётные записи, роли, аудит изменений и политика обработки персональных данных.
-
-## Что нужно проверить перед распространением
-
-1. Установить APK на тестовые Android-устройства.
-2. Проверить создание/редактирование/удаление смен, статусы, цели, статистику, импорт/экспорт.
-3. Проверить перезапуск, перезагрузку устройства и работу без сети.
-4. Настроить постоянный release keystore и GitHub secrets.
-5. Проверить обновление поверх предыдущей установки с тем же ключом и увеличенным versionCode.
+See [HR platform roadmap](docs/HR-PLATFORM-ROADMAP.md) for the next implementation gates.
