@@ -2,32 +2,44 @@
 
 ## Актуальный статус на 2026-12-03
 
-Основная реализация ведётся в ветке `feature/wordpress-workforce-core`, PR #2 остаётся Draft и направлен в `feature/smena-android-foundation`.
+Основная реализация ведётся в ветке `feature/wordpress-workforce-core`. PR #2 остаётся Draft и направлен в `feature/smena-android-foundation`.
 
-Уже реализовано в foundation:
-- отдельный плагин Okean Workforce Server, модульная загрузка и health API;
-- схема MySQL v3 с девятью собственными таблицами;
-- безопасные примитивы токенов, хеширование паролей, rate-limit ключи и атомарный rate limiter с очисткой просроченных записей;
-- транзакционное создание организации и первого OWNER в состоянии invited;
-- внутренний сервис одноразового принятия приглашения: проверка срока и состояния, установка пароля, активация пользователя, consume токена, аудит и отклонение повторного использования;
-- внутренний SessionService: создание сессии, проверка access-токена, ротация refresh-токенов, обнаружение повторного использования старого refresh-токена с отзывом всей сессии, logout и logout-all с инкрементом token_version;
-- REST API аутентификации: `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `POST /auth/logout-all`, `GET /auth/me`;
-- вход требует slug организации + email + пароль; одинаковая ошибка для неверных/неактивных учётных данных;
-- rate limiting подключён к login и refresh: HMAC-ключи без хранения исходного IP/email/token, ограничение по IP и учётной записи/токену;
-- защищённые маршруты получают organization_id и user_id только из проверенного bearer access-токена;
-- integration assertions дополнены REST login, refresh rotation, invalid old access, logout, logout-all и /auth/me.
+### Реализовано в foundation
 
-Пока не реализовано и не открыто наружу:
-- защищённая административная операция создания первой организации и отправка приглашения по email;
-- REST endpoint принятия приглашения и интеграция с выдачей первой сессии;
-- защищённая административная операция создания первой организации/OWNER и безопасная отправка приглашения;
-- middleware аутентификации, централизованные роли и межорганизационная изоляция;
-- бизнес-модули смен, начислений и выплат;
-- кабинет руководителя и подключение Android к API.
+- Отдельный плагин Okean Workforce Server, модульная загрузка и health API.
+- Схема MySQL v3 с девятью собственными таблицами.
+- Безопасные примитивы токенов, хеширование паролей, HMAC rate-limit ключи и атомарный rate limiter с очисткой просроченных записей.
+- Транзакционное создание организации и первого OWNER в состоянии invited.
+- Внутренний сервис одноразового принятия приглашения с проверкой срока/состояния, установкой пароля, активацией, consume токена и аудитом.
+- SessionService: создание сессии, проверка access-токена, ротация refresh-токенов, обнаружение повторного использования старого refresh-токена с отзывом всей сессии, logout и logout-all.
+- REST API: `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `POST /auth/logout-all`, `GET /auth/me`.
+- Вход по slug организации + email + пароль; единая ошибка для неверных/неактивных учётных данных.
+- Rate limiting для login и refresh: keyed HMAC identifiers, без хранения исходного IP/email/token.
+- Tenant identity защищённых маршрутов берётся только из проверенного bearer access-токена.
+- Интеграционные проверки схемы, миграции, rate limiting, приглашений, сессий и REST auth lifecycle.
 
-**CI остаётся блокирующим пунктом.** Последний push workflow run #137 (`47072325192`) завершился с `failure`; для него и предыдущих run #135/#136 подключённый GitHub API возвращает пустой список jobs, поэтому определить упавший шаг и получить логи не удалось. Повторный запуск run #135 был отклонён GitHub с HTTP 403 (`This workflow run cannot be retried`). Причина failure не установлена, поэтому CI нельзя считать пройденным; нужен доступ к логам GitHub Actions и достоверный прогон PHP 8.1/8.3 + WordPress/MySQL для текущего HEAD. Плагин не установлен на production, `okean.market` не изменялся.
+### Проверенный CI
 
-Следующий этап: получить достоверный CI прогон текущего HEAD и закрыть найденные ошибки; затем реализовать защищённое provisioning, принятие приглашения с автоматической выдачей первой сессии, tenant middleware и тесты изоляции двух организаций. Не подключать мобильное приложение к API до прохождения этих проверок.
+Последний актуальный запуск для HEAD `d72a140e5df4f8291331b1675852a3a66472e830`:
+
+- GitHub Actions run #149: [47075563361](https://github.com/darcreid163/Okean-working-group/actions/runs/47075563361).
+- PHP 8.1 — success.
+- PHP 8.3 — success.
+- WordPress + MySQL integration — success.
+
+Таким образом, PHP checks и текущий WordPress/MySQL integration suite подтверждены на этом HEAD. Следующий блокирующий этап — отдельные тесты изоляции двух организаций и централизованные permissions; текущий успешный CI не означает, что эти механизмы уже реализованы.
+
+### Пока не реализовано и не открыто наружу
+
+- Защищённая административная операция создания первой организации/OWNER и безопасная отправка приглашения.
+- REST endpoint принятия приглашения с атомарной выдачей первой сессии.
+- Password reset/change и принудительный отзыв сессий при изменении статуса/пароля.
+- Централизованные permission services и tenant-scoped repositories.
+- Автоматическая проверка изоляции двух и более организаций.
+- Бизнес-модули сотрудников, смен, согласований, начислений и выплат.
+- Кабинет руководителя и подключение Android к API.
+
+Плагин не установлен на production; `okean.market` не изменялся.
 
 ## Принятая архитектура
 
@@ -38,41 +50,34 @@ Android-приложение **СМЕНА** — employee client. Кабинет 
 Подробная спецификация: [WORKFORCE-ARCHITECTURE.md](WORKFORCE-ARCHITECTURE.md).
 Текущее ядро: [WORDPRESS-PLUGIN-CORE.md](WORDPRESS-PLUGIN-CORE.md).
 
-## Уже создано — foundation 0.1.0
-
-- Стандартный installable WordPress plugin scaffold.
-- Изолированный PHP namespace autoloader.
-- Plugin composition root.
-- Module interface, duplicate-safe registry, extension filter.
-- Versioned dbDelta schema для организаций, Workforce users, подразделений и аудита.
-- Небольшой публичный health endpoint без конфигурационных данных.
-- Безопасная деактивация и uninstall без удаления данных.
-- PHP syntax checks и database-free module registry test.
-
-## Очередность следующих этапов
+## Очерёдность следующих этапов
 
 ### Этап 1 — стабилизация ядра
-1. Запустить PHP lint и registry tests в CI.
-2. Добавить WordPress integration test environment (WordPress + MySQL).
-3. Проверить активацию на пустой БД, повторную активацию и schema upgrade.
-4. Проверить prefix isolation, multisite decision, plugin lifecycle и отсутствие destructive queries.
-5. Зафиксировать API error envelope, request validation и versioning rules.
+
+Базовые пункты выполнены и подтверждены CI #149: PHP 8.1/8.3, plugin bootstrap, schema upgrade и WordPress/MySQL integration suite.
+
+Остаётся:
+1. Проверить prefix isolation и принять отдельное решение по multisite.
+2. Зафиксировать единый API error envelope, request validation и versioning rules.
+3. Провести отдельный security review SQL, транзакций и REST permissions.
 
 ### Этап 2 — идентификация и доступ
-1. Согласовать способ выбора организации/workspace при входе.
-2. Реализовать приглашения сотрудников и безопасное создание первого OWNER.
-3. Реализовать REST login/refresh/logout/logout-all/me (базовые маршруты уже добавлены); связать принятие приглашения с выдачей первой сессии.
-4. Реализовать защищённое создание первой организации/OWNER, отправку и принятие приглашений.
-5. Реализовать password reset/change, account disablement и принудительный отзыв сессий.
-6. Внедрить централизованные permission services и автоматические тесты OWNER/MANAGER/EMPLOYEE с межорганизационной изоляцией.
+
+1. Реализовать защищённое provisioning первой организации/OWNER и безопасную доставку приглашения.
+2. Открыть принятие приглашения как REST endpoint с надёжной выдачей первой сессии.
+3. Реализовать password reset/change и account disablement с отзывом сессий.
+4. Внедрить централизованные permission services и tenant-scoped repositories.
+5. Добавить тесты двух организаций: одинаковые email в разных tenant, попытки подмены organization_id, чтение/изменение чужих сущностей и ролевые ограничения OWNER/MANAGER/EMPLOYEE.
 
 ### Этап 3 — оргструктура
+
 1. Организации и подразделения.
 2. Профили сотрудников и назначение руководителей.
 3. Приглашение, блокировка, увольнение и восстановление доступа.
 4. Аудит всех чувствительных изменений.
 
 ### Этап 4 — смены и начисления
+
 1. Сохранить фактическую семантику текущего Android журнала.
 2. Разделить review status и payment status.
 3. Утвердить правила ставок, ручных корректировок, округления и расчёта.
@@ -80,6 +85,7 @@ Android-приложение **СМЕНА** — employee client. Кабинет 
 5. Реализовать начисления и выплаты отдельными сущностями и журналом корректировок.
 
 ### Этап 5 — кабинет руководителя
+
 1. Авторизация руководителя без доступа к WordPress Admin.
 2. Сводка и очередь согласований.
 3. Сотрудники, подразделения, график и календарь.
@@ -87,6 +93,7 @@ Android-приложение **СМЕНА** — employee client. Кабинет 
 5. Аудит и управление ролями в пределах разрешений.
 
 ### Этап 6 — Android и синхронизация
+
 1. Согласовать окончательный API контракт.
 2. Добавить вход в Android и безопасное хранилище на Android Keystore.
 3. Реализовать offline outbox с idempotency keys.
@@ -95,6 +102,7 @@ Android-приложение **СМЕНА** — employee client. Кабинет 
 6. Провести end-to-end offline/online тесты.
 
 ### Этап 7 — эксплуатация и выпуск
+
 1. Staging-копия сайта, отдельные тестовые таблицы и тестовые учётные записи.
 2. Проверки backup/restore, обновления и rollback.
 3. Нагрузочные тесты с лимитами shared hosting.
