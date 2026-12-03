@@ -137,6 +137,7 @@ final class SessionService {
 		}
 
 		$tables = Schema::tables();
+		$wpdb->last_error = '';
 		$row    = $wpdb->get_row(
 			$wpdb->prepare(
 				"SELECT s.id AS session_id, s.organization_id, s.user_id, s.token_version,
@@ -151,6 +152,10 @@ final class SessionService {
 			),
 			ARRAY_A
 		);
+
+		if ( ! empty( $wpdb->last_error ) ) {
+			throw new RuntimeException( 'Authentication service unavailable.' );
+		}
 
 		if (
 			! is_array( $row )
